@@ -1,0 +1,27 @@
+{
+  "name": "better-chess-review",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "description": "Browser extension that opens a local, Stockfish-powered review of your chess.com games when they finish.",
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build && vite build --config vite.content.config.ts && node scripts/copy-engine.mjs",
+    "watch": "vite build --watch",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "chess.js": "^1.4.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.9",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "stockfish": "^19.0.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
+  }
+}

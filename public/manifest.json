@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "Better Chess Review",
+  "version": "0.1.0",
+  "description": "Opens a local, Stockfish-powered review of your chess.com games when they finish.",
+  "permissions": ["storage"],
+  "host_permissions": ["https://api.chess.com/*"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.chess.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "Better Chess Review",
+    "default_popup": "popup/index.html"
+  },
+  "cross_origin_opener_policy": { "value": "same-origin" },
+  "cross_origin_embedder_policy": { "value": "require-corp" },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
+}

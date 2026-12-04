@@ -1,0 +1,33 @@
+body {
+  margin: 0;
+  width: 320px;
+  background: #1f2125;
+  color: #e6e6e6;
+  font: 13px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color-scheme: dark;
+}
+.popup { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+h1 { margin: 0; font-size: 16px; }
+label { display: flex; flex-direction: column; gap: 4px; }
+label.row { flex-direction: row; align-items: center; gap: 6px; }
+input:not([type]), textarea {
+  background: #2a2d32;
+  color: inherit;
+  border: 1px solid #3a3e44;
+  border-radius: 4px;
+  padding: 6px;
+  font: inherit;
+}
+textarea { resize: vertical; }
+button {
+  background: #5b8bd6;
+  color: #fff;
+  border: 0;
+  border-radius: 4px;
+  padding: 8px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+button:disabled { opacity: 0.5; cursor: default; }
+.status { color: #e8b53b; }
