@@ -14,7 +14,7 @@ test('classifies by win% loss', () => {
 test('measures loss for the side that moved', () => {
   assert.equal(winPercentLoss({ cp: 0 }, { mate: -2 }, true), 50);
   assert.equal(winPercentLoss({ cp: 0 }, { mate: -2 }, false), 0);
-  assert.equal(gameAccuracy([]), null);
+  assert.equal(gameAccuracy([], []), null);
 });
 
 test('parses a PGN and scores the final checkmate', () => {

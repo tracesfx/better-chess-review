@@ -24,7 +24,7 @@ export function parseGame(pgn: string): ParsedGame {
   };
 }
 
-function terminalEval(fen: string): Evaluation | null {
+export function terminalEval(fen: string): Evaluation | null {
   const c = new Chess(fen);
   if (c.isCheckmate()) return { cp: c.turn() === 'w' ? -MATED_CP : MATED_CP };
   if (c.isDraw() || c.isStalemate()) return { cp: 0 };

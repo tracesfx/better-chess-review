@@ -15,6 +15,7 @@ npm install
 npm run build       # typecheck, pages + service worker, content script, copy engine -> dist/
 npm run typecheck
 npm test            # node:test, files in tests/
+npm run openings    # regenerate src/data/openings.json from data/openings/*.tsv
 npm run watch       # rebuilds pages/background only, and empties dist/ (see below)
 ```
 
@@ -33,7 +34,12 @@ npm run watch       # rebuilds pages/background only, and empties dist/ (see bel
 | `src/lib/autoReview.ts`, `gameOver.ts` | Auto-open flow and report-once logic, free of browser APIs |
 | `src/lib/chesscom.ts` | Published-Data API client, game matching and archive polling |
 | `src/lib/engine.ts` | Queued UCI wrapper; scores are normalised to White's point of view |
-| `src/lib/analysis.ts` | Win%, classification thresholds, accuracy (pure functions) |
+| `src/lib/analysis.ts` | Win%, loss thresholds, labels and colours, weighted accuracy |
+| `src/lib/classify.ts`, `material.ts` | Per-move label; sacrifice detection by static exchange |
+| `src/lib/rating.ts` | "Played like" estimate |
+| `src/lib/report.ts`, `phases.ts`, `openings.ts` | Per-game summary, game phases, book lookup |
+| `data/openings/`, `src/data/openings.json` | lichess-org/chess-openings (CC0) and the generated book |
+| `references/` | Untracked chess.com artwork, for visual reference only |
 | `src/lib/messages.ts`, `settings.ts` | Message types; `chrome.storage.sync` settings |
 | `src/review/` | Review page (`App.tsx` holds the analysis hook and move reviews) |
 | `src/popup/` | Settings, "review latest", paste PGN |
@@ -47,6 +53,8 @@ npm run watch       # rebuilds pages/background only, and empties dist/ (see bel
 - **Local only:** no analysis servers or telemetry. The only network access is chess.com's public API.
 - **License:** GPL-3.0 because Stockfish.js is bundled. New dependencies and assets must be
   GPL-compatible. Do not copy chess.com's piece art, icons, sounds or coach text.
+  `references/` stays gitignored; `Pieces.tsx` and `Badge.tsx` are drawn from scratch (same
+  colours, similar ideas) and must not be traced from or import those images.
 - The content script is built separately as a single IIFE; it cannot load ES module chunks.
 - `Evaluation` has exactly one of `cp` / `mate`. Checkmated positions use `±MATED_CP`.
 - chess.com's formulas are not public. `analysis.ts` uses Lichess formulas and approximate
@@ -54,15 +62,17 @@ npm run watch       # rebuilds pages/background only, and empties dist/ (see bel
 
 ## State
 
-Build and tests pass. The review page has run in a Chromium pane with a stubbed `chrome` API,
-including multi-threaded Stockfish and retry after an engine failure. There is no record of a run
-as a loaded extension: game-over selectors and chess.com archive timing are unverified.
+Build and tests pass. The user has confirmed that the loaded extension auto-opens a review quickly
+after a real bullet game (before the classification and UI features were added). Those features
+have run in a Chromium pane with a stubbed `chrome` API.
 
 A game is auto-reviewed only if it ended within `RECENT_SECONDS` of the report, and is marked as
 reviewed only after its tab opens.
 
+Classification rules and the "played like" curve are our own heuristics and are not calibrated
+against chess.com. Labels can differ slightly between runs with the multi-threaded engine.
+
 ## Roadmap
 
-The ordered TODO list is in `README.md` ("Status"). Parity items not listed there: estimated game
-rating, "Forced" classification, exploring alternative moves on the board, engine lines panel,
-opening name, classification badges on the board, move sounds, clock times, written coach comments.
+The remaining list is in `README.md` ("Status"). The user has decided to skip written coach
+explanations, and to leave polish (sounds, clock times, icons, full engine) for later.

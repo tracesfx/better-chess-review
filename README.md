@@ -36,7 +36,8 @@ chess.com tab ──(content.ts: "game over")──▶ background.ts ──▶ a
 - **`src/lib/engine.ts`**: UCI wrapper. Uses the multi-threaded Stockfish 19 lite build when the
   page is cross-origin isolated (COOP/COEP are set in the manifest) and falls back to the
   single-threaded build otherwise.
-- **`src/lib/analysis.ts`**: win%, move classification, and accuracy (Lichess formulas).
+- **`src/lib/analysis.ts`**: win% and accuracy (Lichess formulas).
+- **`src/lib/classify.ts`**, **`rating.ts`**: move labels and the "played like" estimate.
 - **`src/review/`**: the review UI (board, eval bar, eval graph, move list, accuracy).
 - **`src/popup/`**: settings plus manual "review latest" and "paste PGN".
 
@@ -44,22 +45,24 @@ chess.com tab ──(content.ts: "game over")──▶ background.ts ──▶ a
 
 Working:
 - Auto-detects finished games
-- Local Stockfish analysis with progressive results
-- Eval bar and eval graph
-- Best-move arrow
-- Classifications: best, excellent, good, inaccuracy, mistake, blunder
-- Accuracy for both players
-- Keyboard navigation
+- Local Stockfish analysis with progressive results, eval bar and eval graph
+- Classifications: brilliant, great, book, best, excellent, good, forced, inaccuracy, mistake,
+  miss, blunder, with badges on the board
+- Opening names
+- Lichess-style weighted accuracy, per-phase grades and a "played like" rating estimate
+- Key moments and retry mistakes
+- Move pieces on the board to explore other lines; top three engine lines
+- Our own piece set and badges
 
-TODO (roughly in order):
-- [ ] Verify the game-over selectors in `content.ts` against the live chess.com DOM
-- [ ] Book moves (opening names) from `lichess-org/chess-openings` (CC0)
-- [ ] Great / Brilliant / Miss heuristics (MultiPV 2 is already collected)
-- [ ] Lichess-style weighted accuracy
-- [ ] Proper board library and our own piece set
-- [ ] Tactic explanations (hanging piece, fork, missed mate, …)
-- [ ] Retry mistakes, key moments, per-phase accuracy
-- [ ] Optional full (≈94 MB) NNUE engine download
+Later:
+- [ ] Calibrate classifications and "played like" against more real games
+- [ ] Sounds, clock times, extension icons
+- [ ] Optional full (about 94 MB) NNUE engine download
+
+Not planned for now: written coach explanations.
+
+Opening names come from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings)
+(CC0).
 
 ## License
 

@@ -1,19 +1,31 @@
+import { Chess, type Move } from 'chess.js';
 import { useEffect, useMemo, useState } from 'react';
-import {
-  CLASSIFICATION_LABEL,
-  classifyMove,
-  formatEval,
-  gameAccuracy,
-  whiteWinPercent,
-  winPercentLoss,
-  type Classification,
-} from '../lib/analysis';
-import { Engine, type AnalysisResult, type Evaluation } from '../lib/engine';
+import openings from '../data/openings.json';
+import { CLASSIFICATION_LABEL, formatEval, whiteWinPercent, winPercentLoss, type Classification } from '../lib/analysis';
+import { reviewMove } from '../lib/classify';
+import type { AnalysisResult, Evaluation } from '../lib/engine';
 import type { StoredReview } from '../lib/messages';
-import { getSettings } from '../lib/settings';
+import { findOpening, type OpeningBook } from '../lib/openings';
+import { buildReport } from '../lib/report';
+import { Badge } from './Badge';
 import { Board } from './Board';
 import { EvalGraph } from './EvalGraph';
-import { parseGame, uci, uciToSan, type ParsedGame } from './game';
+import { parseGame, terminalEval, uci, uciToSan, type ParsedGame } from './game';
+import { Summary } from './Summary';
+import { useAnalysis, useExplorer } from './useAnalysis';
+
+const BOOK = openings as unknown as OpeningBook;
+
+/** A mistake the user is being asked to improve on. */
+interface Retry {
+  index: number;
+  tried?: Move;
+  revealed?: boolean;
+}
+
+const RETRYABLE: Classification[] = ['mistake', 'miss', 'blunder'];
+/** A retried move counts as solved if it gives away less win% than this. */
+const SOLVED_LOSS = 5;
 
 function useStoredReview(): { review?: StoredReview; error?: string } {
   const [state, setState] = useState<{ review?: StoredReview; error?: string }>({});
@@ -28,56 +40,6 @@ function useStoredReview(): { review?: StoredReview; error?: string } {
   return state;
 }
 
-/** Runs the engine over every position, filling results in as they arrive. */
-function useAnalysis(game: ParsedGame | null) {
-  const [results, setResults] = useState<(AnalysisResult | null)[]>([]);
-  const [engineInfo, setEngineInfo] = useState('');
-  const [engineError, setEngineError] = useState('');
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    if (!game) return;
-    let cancelled = false;
-    const engine = new Engine();
-    setResults(game.fens.map(() => null));
-    setEngineInfo('Starting engine…');
-    setEngineError('');
-
-    const run = async () => {
-      const { multiThreaded } = await engine.whenReady();
-      if (cancelled) return;
-      setEngineInfo(`Stockfish 19 lite (${multiThreaded ? 'multi' : 'single'}-threaded)`);
-      const { depth } = await getSettings();
-      for (let i = 0; i < game.fens.length && !cancelled; i++) {
-        if (game.terminal[i]) continue;
-        const r = await engine.analyse(game.fens[i], depth, 2);
-        if (cancelled) return;
-        setResults((prev) => prev.map((p, j) => (j === i ? r : p)));
-      }
-    };
-    run().catch((err: unknown) => {
-      if (cancelled) return;
-      console.error('[better-chess-review]', err);
-      engine.terminate();
-      setEngineInfo('');
-      setEngineError(err instanceof Error ? err.message : String(err));
-    });
-
-    return () => {
-      cancelled = true;
-      engine.terminate();
-    };
-  }, [game, attempt]);
-
-  return { results, engineInfo, engineError, retry: () => setAttempt((a) => a + 1) };
-}
-
-interface MoveReview {
-  classification: Classification;
-  loss: number;
-  moverIsWhite: boolean;
-}
-
 export function App() {
   const { review, error } = useStoredReview();
   const game = useMemo(() => {
@@ -88,88 +50,148 @@ export function App() {
       return null;
     }
   }, [review]);
-  const { results, engineInfo, engineError, retry } = useAnalysis(game);
-  const [ply, setPly] = useState(0);
-
-  const evals: (Evaluation | undefined)[] = useMemo(
-    () => game?.fens.map((_, i) => game.terminal[i] ?? results[i]?.lines[0]) ?? [],
-    [game, results],
-  );
-
-  const moveReviews: (MoveReview | null)[] = useMemo(() => {
-    if (!game) return [];
-    return game.moves.map((m, i) => {
-      const before = evals[i];
-      const after = evals[i + 1];
-      if (!before || !after) return null;
-      const moverIsWhite = m.color === 'w';
-      const loss = winPercentLoss(before, after, moverIsWhite);
-      return { classification: classifyMove(loss, results[i]?.bestMove === uci(m)), loss, moverIsWhite };
-    });
-  }, [game, evals, results]);
-
-  const accuracy = useMemo(() => {
-    const done = moveReviews.filter((r): r is MoveReview => r !== null);
-    return {
-      white: gameAccuracy(done.filter((r) => r.moverIsWhite).map((r) => r.loss)),
-      black: gameAccuracy(done.filter((r) => !r.moverIsWhite).map((r) => r.loss)),
-    };
-  }, [moveReviews]);
-
-  const maxPly = game ? game.fens.length - 1 : 0;
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft') setPly((p) => Math.max(0, p - 1));
-      if (e.key === 'ArrowRight') setPly((p) => Math.min(maxPly, p + 1));
-      if (e.key === 'Home') setPly(0);
-      if (e.key === 'End') setPly(maxPly);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [maxPly]);
 
   if (error) return <div className="message">{error}</div>;
   if (!review) return <div className="message">Loading…</div>;
   if (!game) return <div className="message">Couldn't read this game's PGN.</div>;
+  return <Review review={review} game={game} />;
+}
 
+function Review({ review, game }: { review: StoredReview; game: ParsedGame }) {
+  const { results, engineInfo, engineError, retry: retryAnalysis } = useAnalysis(game);
   const h = game.headers;
-  const flipped = !!review.username && h.Black?.toLowerCase() === review.username.toLowerCase();
+  const username = review.username?.toLowerCase();
+  const userIsWhite = !!username && h.White?.toLowerCase() === username;
+  const userIsBlack = !!username && h.Black?.toLowerCase() === username;
+
+  const [ply, setPly] = useState(0);
+  const [flip, setFlip] = useState(false);
+  /** Moves tried on the board, starting from position `ply`. */
+  const [line, setLine] = useState<Move[]>([]);
+  const [retry, setRetry] = useState<Retry | null>(null);
+  const flipped = userIsBlack !== flip;
+  const maxPly = game.fens.length - 1;
+
+  const evals: (Evaluation | undefined)[] = useMemo(
+    () => game.fens.map((_, i) => game.terminal[i] ?? results[i]?.lines[0]),
+    [game, results],
+  );
+  const opening = useMemo(() => findOpening(game.fens, BOOK), [game]);
+  const report = useMemo(
+    () => buildReport({ ...game, evals, results, book: opening.book }),
+    [game, evals, results, opening],
+  );
+
   const analysed = results.filter(Boolean).length + game.terminal.filter(Boolean).length;
   const progress = Math.round((analysed / game.fens.length) * 100);
 
-  const lastMove = ply > 0 ? game.moves[ply - 1] : undefined;
-  const lastReview = ply > 0 ? moveReviews[ply - 1] : null;
-  const bestBefore = ply > 0 ? results[ply - 1]?.bestMove : null;
-  const showBestArrow = lastMove && bestBefore && bestBefore !== uci(lastMove);
-  const currentEval = evals[ply];
-  const whitePct = currentEval ? whiteWinPercent(currentEval) : 50;
+  // The position on the board: off the game's line if the user has moved pieces.
+  const offLine = retry ? retry.tried : line.at(-1);
+  const basePly = retry ? retry.index : ply;
+  const fen = offLine?.after ?? game.fens[basePly];
+  const explorer = useExplorer(offLine ? fen : null);
+  const resultFor = (position: string): AnalysisResult | null => {
+    const i = game.fens.indexOf(position);
+    return (i >= 0 ? results[i] : null) ?? explorer.cache[position] ?? null;
+  };
+  const here = offLine ? resultFor(fen) : results[basePly];
+  const currentEval: Evaluation | undefined = offLine ? (terminalEval(fen) ?? here?.lines[0]) : evals[basePly];
 
-  const topPlayer = flipped ? 'White' : 'Black';
-  const bottomPlayer = flipped ? 'Black' : 'White';
+  const lastMove: Move | undefined = offLine ?? (basePly > 0 ? game.moves[basePly - 1] : undefined);
+  const before = lastMove ? resultFor(lastMove.before) : null;
+  let label: Classification | undefined;
+  if (lastMove && !offLine) label = report.moves[basePly - 1]?.classification;
+  else if (lastMove && before?.lines[0] && currentEval) {
+    label = reviewMove({ move: lastMove, before, after: currentEval, isBook: false }).classification;
+  }
+
+  const retryBest = retry ? results[retry.index]?.bestMove : null;
+  let verdict: 'thinking' | 'solved' | 'wrong' | undefined;
+  if (retry?.tried) {
+    const start = evals[retry.index];
+    if (uci(retry.tried) === retryBest) verdict = 'solved';
+    else if (!currentEval || !start) verdict = 'thinking';
+    else verdict = winPercentLoss(start, currentEval, retry.tried.color === 'w') < SOLVED_LOSS ? 'solved' : 'wrong';
+  }
+  // While a retry is unanswered, nothing on screen may give the answer away.
+  const hideAnswer = !!retry && !retry.tried;
+  if (hideAnswer) label = undefined;
+
+  const bestBefore = lastMove && !retry ? before?.bestMove : null;
+  const showBest = !!lastMove && !!bestBefore && bestBefore !== uci(lastMove);
+  const arrow = retry ? (retry.revealed && !retry.tried ? retryBest : null) : showBest ? bestBefore : null;
+
+  const goTo = (p: number) => {
+    setRetry(null);
+    setLine([]);
+    setPly(Math.max(0, Math.min(maxPly, p)));
+  };
+  const back = () => (line.length && !retry ? setLine(line.slice(0, -1)) : goTo(basePly - 1));
+  const forward = () => {
+    if (retry) goTo(retry.index + 1);
+    else if (!line.length) goTo(ply + 1);
+  };
+
+  const play = (from: string, to: string, promotion?: string) => {
+    const move = new Chess(fen).move({ from, to, promotion });
+    if (retry) {
+      if (!retry.tried) setRetry({ ...retry, tried: move });
+      return;
+    }
+    const next = game.moves[ply];
+    if (!line.length && next && uci(next) === uci(move)) setPly(ply + 1);
+    else setLine([...line, move]);
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft') back();
+      else if (e.key === 'ArrowRight') forward();
+      else if (e.key === 'Home') goTo(0);
+      else if (e.key === 'End') goTo(maxPly);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  // Mistakes to retry: the user's own, or both sides' if we don't know which side they were.
+  const mistakes = report.moves.flatMap((r, i) =>
+    r && RETRYABLE.includes(r.classification) && !(userIsWhite && !r.moverIsWhite) && !(userIsBlack && r.moverIsWhite)
+      ? [i]
+      : [],
+  );
+  const startRetry = (index: number) => {
+    setLine([]);
+    setPly(index);
+    setRetry({ index });
+  };
+  const nextMistake = retry ? mistakes.find((i) => i > retry.index) : mistakes[0];
+
+  const previousKey = report.keyMoments.filter((i) => i + 1 < basePly).at(-1);
+  const nextKey = report.keyMoments.find((i) => i + 1 > basePly);
+  const whitePct = currentEval ? whiteWinPercent(currentEval) : 50;
   const player = (c: 'White' | 'Black') => `${h[c] ?? c} (${h[`${c}Elo`] ?? '?'})`;
 
   return (
     <div className="layout">
       <div className="board-column">
-        <div className="player">{player(topPlayer)}</div>
+        <div className="player">{player(flipped ? 'White' : 'Black')}</div>
         <div className="board-row">
           <div className={`eval-bar${flipped ? ' flipped' : ''}`}>
-            <div className="eval-bar-white" style={{ height: `${whitePct}%` }} />
-            <span className="eval-bar-label">{formatEval(currentEval)}</span>
+            <div className="eval-bar-white" style={{ height: `${hideAnswer ? 50 : whitePct}%` }} />
+            <span className="eval-bar-label">{hideAnswer ? '?' : formatEval(currentEval)}</span>
           </div>
-          <Board
-            fen={game.fens[ply]}
-            flipped={flipped}
-            lastMove={lastMove}
-            arrow={showBestArrow ? bestBefore : null}
-          />
+          <Board fen={fen} flipped={flipped} lastMove={lastMove} badge={label} arrow={arrow} onMove={play} />
         </div>
-        <div className="player">{player(bottomPlayer)}</div>
+        <div className="player">{player(flipped ? 'Black' : 'White')}</div>
         <div className="controls">
-          <button onClick={() => setPly(0)}>⏮</button>
-          <button onClick={() => setPly(Math.max(0, ply - 1))}>◀</button>
-          <button onClick={() => setPly(Math.min(maxPly, ply + 1))}>▶</button>
-          <button onClick={() => setPly(maxPly)}>⏭</button>
+          <button onClick={() => goTo(0)} title="Start">⏮</button>
+          <button onClick={back} title="Back">◀</button>
+          <button onClick={forward} title="Forward">▶</button>
+          <button onClick={() => goTo(maxPly)} title="End">⏭</button>
+          <button onClick={() => setFlip(!flip)} title="Flip board">⇅</button>
         </div>
       </div>
 
@@ -183,10 +205,11 @@ export function App() {
             </a>
           )}
         </div>
+        {opening.name && <div className="opening">{opening.name}</div>}
 
         {engineError && (
           <div className="engine-error" role="alert">
-            Analysis stopped: {engineError} <button onClick={retry}>Retry</button>
+            Analysis stopped: {engineError} <button onClick={retryAnalysis}>Retry</button>
           </div>
         )}
         {!engineError && progress < 100 && (
@@ -196,29 +219,73 @@ export function App() {
         )}
         <div className="engine-info">{engineInfo}</div>
 
-        <div className="accuracy">
-          <div>
-            <span className="acc-label">White</span>
-            <span className="acc-value">{accuracy.white?.toFixed(1) ?? '–'}</span>
-          </div>
-          <div>
-            <span className="acc-label">Black</span>
-            <span className="acc-value">{accuracy.black?.toFixed(1) ?? '–'}</span>
-          </div>
+        <Summary report={report} complete={progress === 100} />
+
+        <EvalGraph
+          evals={evals}
+          current={basePly}
+          marks={report.keyMoments.map((i) => ({ ply: i + 1, type: report.moves[i]!.classification }))}
+          onSelect={goTo}
+        />
+
+        <div className="actions">
+          <button disabled={previousKey === undefined} onClick={() => goTo(previousKey! + 1)}>‹ Key moment</button>
+          <button disabled={nextKey === undefined} onClick={() => goTo(nextKey! + 1)}>Key moment ›</button>
+          <button disabled={!mistakes.length} onClick={() => startRetry(mistakes[0])}>
+            Retry mistakes ({mistakes.length})
+          </button>
         </div>
 
-        <EvalGraph evals={evals} current={ply} onSelect={setPly} />
+        {retry ? (
+          <div className="move-comment retry">
+            <div>
+              You played <strong>{game.moves[retry.index].san}</strong>.{' '}
+              {!verdict && `Find a better move for ${game.moves[retry.index].color === 'w' ? 'White' : 'Black'}.`}
+              {verdict === 'thinking' && `Checking ${retry.tried!.san}…`}
+              {verdict === 'solved' && `${retry.tried!.san} is ${uci(retry.tried!) === retryBest ? 'the best move!' : 'a good answer.'}`}
+              {verdict === 'wrong' && `${retry.tried!.san} isn't it.`}
+              {retry.revealed && !retry.tried && retryBest && ` Best was ${uciToSan(game.fens[retry.index], retryBest)}.`}
+              {explorer.error && ` Engine: ${explorer.error}`}
+            </div>
+            <div className="actions">
+              {retry.tried && <button onClick={() => setRetry({ index: retry.index })}>Try again</button>}
+              <button onClick={() => setRetry({ index: retry.index, revealed: true })}>Show best</button>
+              <button disabled={nextMistake === undefined} onClick={() => startRetry(nextMistake!)}>Next mistake</button>
+              <button onClick={() => goTo(retry.index + 1)}>Done</button>
+            </div>
+          </div>
+        ) : (
+          lastMove && (
+            <div className={`move-comment ${label ?? ''}`}>
+              {label && <Badge type={label} />} <strong>{lastMove.san}</strong>{' '}
+              {label ? `· ${CLASSIFICATION_LABEL[label]}` : '…'}
+              {showBest && (
+                <span className="best-hint">
+                  {' '}
+                  · best was <strong>{uciToSan(lastMove.before, bestBefore!)}</strong>
+                </span>
+              )}
+              {line.length > 0 && (
+                <div className="variation">
+                  Exploring: {line.map((m) => m.san).join(' ')} <button onClick={() => setLine([])}>Back to game</button>
+                </div>
+              )}
+            </div>
+          )
+        )}
 
-        {lastMove && (
-          <div className={`move-comment ${lastReview?.classification ?? ''}`}>
-            <strong>{lastMove.san}</strong>{' '}
-            {lastReview ? `is ${CLASSIFICATION_LABEL[lastReview.classification].toLowerCase()}` : '…'}
-            {showBestArrow && bestBefore && (
-              <span className="best-hint">
-                {' '}
-                · best was <strong>{uciToSan(game.fens[ply - 1], bestBefore)}</strong>
-              </span>
-            )}
+        {!retry && (
+          <div className="engine-lines">
+            {explorer.error && <div className="engine-error">Engine: {explorer.error}</div>}
+            {here?.lines.map((l, i) => (
+              <button
+                key={i}
+                title="Play the first move of this line"
+                onClick={() => play(l.pv[0].slice(0, 2), l.pv[0].slice(2, 4), l.pv[0][4])}
+              >
+                <strong>{formatEval(l)}</strong> {pvToSan(fen, l.pv.slice(0, 8))}
+              </button>
+            ))}
           </div>
         )}
 
@@ -229,15 +296,16 @@ export function App() {
                 const i = row * 2 + side;
                 const m = game.moves[i];
                 if (!m) return null;
-                const r = moveReviews[i];
+                // The move being retried is labelled in the list already; that gives nothing away.
+                const r = report.moves[i];
                 return (
                   <button
                     key={side}
-                    className={`move ${r?.classification ?? ''}${ply === i + 1 ? ' current' : ''}`}
-                    onClick={() => setPly(i + 1)}
+                    className={`move ${r?.classification ?? ''}${basePly === i + 1 ? ' current' : ''}`}
+                    onClick={() => goTo(i + 1)}
                     title={r ? CLASSIFICATION_LABEL[r.classification] : undefined}
                   >
-                    {m.san}
+                    {r && <Badge type={r.classification} />} {m.san}
                   </button>
                 );
               })}
@@ -247,4 +315,18 @@ export function App() {
       </div>
     </div>
   );
+}
+
+/** An engine line in SAN. */
+function pvToSan(fen: string, pv: string[]): string {
+  const chess = new Chess(fen);
+  const out: string[] = [];
+  for (const m of pv) {
+    try {
+      out.push(chess.move({ from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] }).san);
+    } catch {
+      break;
+    }
+  }
+  return out.join(' ');
 }

@@ -4,15 +4,16 @@
 import type { Evaluation } from './engine';
 
 export type Classification =
-  | 'brilliant' // TODO: sacrifice heuristics
-  | 'great' // TODO: "only move" detection via MultiPV gap
-  | 'book' // TODO: opening database (lichess-org/chess-openings, CC0)
+  | 'brilliant'
+  | 'great'
+  | 'book'
   | 'best'
   | 'excellent'
   | 'good'
+  | 'forced'
   | 'inaccuracy'
   | 'mistake'
-  | 'miss' // TODO: failed to punish opponent's error
+  | 'miss'
   | 'blunder';
 
 export const CLASSIFICATION_LABEL: Record<Classification, string> = {
@@ -22,10 +23,25 @@ export const CLASSIFICATION_LABEL: Record<Classification, string> = {
   best: 'Best',
   excellent: 'Excellent',
   good: 'Good',
+  forced: 'Forced',
   inaccuracy: 'Inaccuracy',
   mistake: 'Mistake',
   miss: 'Miss',
   blunder: 'Blunder',
+};
+
+export const CLASSIFICATION_COLOR: Record<Classification, string> = {
+  brilliant: '#26c2a3',
+  great: '#749bbf',
+  book: '#d5a47d',
+  best: '#81b64c',
+  excellent: '#81b64c',
+  good: '#95b776',
+  forced: '#81b64c',
+  inaccuracy: '#f7c631',
+  mistake: '#ffa459',
+  miss: '#ff7769',
+  blunder: '#fa412d',
 };
 
 /** Win probability for White, 0–100. */
@@ -57,13 +73,43 @@ export function classifyMove(loss: number, playedBest: boolean): Classification 
 
 /** Lichess per-move accuracy from win% loss. */
 export function moveAccuracy(loss: number): number {
-  return Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669));
+  return Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669 + 1));
 }
 
-/** Simple mean of per-move accuracies. TODO: volatility weighting + harmonic mean like Lichess. */
-export function gameAccuracy(losses: number[]): number | null {
-  if (losses.length === 0) return null;
-  return losses.reduce((sum, l) => sum + moveAccuracy(l), 0) / losses.length;
+/**
+ * How much the evaluation was swinging around move `index` (standard deviation of White's win%
+ * over a sliding window). Moves in sharp stretches count for more.
+ */
+function volatility(index: number, winPercents: (number | undefined)[]): number {
+  const size = Math.max(2, Math.min(8, Math.floor((winPercents.length - 1) / 10)));
+  const start = Math.max(0, Math.min(winPercents.length - size, index + 2 - size));
+  const window = winPercents.slice(start, start + size).filter((w): w is number => w !== undefined);
+  if (window.length === 0) return 0.5;
+  const mean = window.reduce((a, b) => a + b, 0) / window.length;
+  const deviation = Math.sqrt(window.reduce((a, w) => a + (w - mean) ** 2, 0) / window.length);
+  return Math.max(0.5, Math.min(12, deviation));
+}
+
+/**
+ * Lichess-style game accuracy: the average of a volatility-weighted mean and a harmonic mean of
+ * the per-move accuracies, so that a few bad moves are not drowned out by many easy ones.
+ */
+export function gameAccuracy(
+  moves: { loss: number; index: number }[],
+  winPercents: (number | undefined)[],
+): number | null {
+  if (moves.length === 0) return null;
+  let weighted = 0;
+  let weights = 0;
+  let reciprocals = 0;
+  for (const m of moves) {
+    const accuracy = moveAccuracy(m.loss);
+    const weight = volatility(m.index, winPercents);
+    weighted += accuracy * weight;
+    weights += weight;
+    reciprocals += 1 / Math.max(accuracy, 1);
+  }
+  return (weighted / weights + moves.length / reciprocals) / 2;
 }
 
 /** Centipawn stand-in for a position where the game has ended in checkmate. */

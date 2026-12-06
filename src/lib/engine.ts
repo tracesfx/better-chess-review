@@ -169,6 +169,11 @@ export class Engine {
     return result;
   }
 
+  /** Asks a running search to finish early; its promise resolves with what it has so far. */
+  stop(): void {
+    if (!this.dead) this.worker?.postMessage('stop');
+  }
+
   terminate(): void {
     this.fail(new Error('engine terminated'));
     this.worker.terminate();
