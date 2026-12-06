@@ -11,33 +11,42 @@ five minutes and works in Chrome, Edge, Brave and other Chromium browsers.
 
 ![The review page](docs/images/review.png)
 
-### 1. Get the code
+### 1. Download the extension
 
-Download it from GitHub (**Code → Download ZIP**) and unzip it, or clone it:
+The quickest way: go to the [latest release](https://github.com/tracesfx/better-chess-review/releases/latest),
+download **better-chess-review-0.1.0.zip** and unzip it into a folder you will keep (Chrome reads
+the extension from that folder, so don't delete it afterwards).
+
+<details>
+<summary>Or build it from source instead</summary>
+
+Install [Node.js](https://nodejs.org) (the current LTS is fine), then:
 
 ```sh
 git clone https://github.com/tracesfx/better-chess-review.git
 cd better-chess-review
-```
-
-### 2. Build it
-
-Install [Node.js](https://nodejs.org) (the current LTS is fine), then run this in the project folder:
-
-```sh
 npm install
 npm run build
 ```
 
-This creates a `dist/` folder. That folder is the extension.
+This creates a `dist/` folder. That folder is the extension; use it in place of the unzipped
+folder below.
 
-### 3. Load it into Chrome
+</details>
 
-1. Open `chrome://extensions` in the address bar.
-2. Turn on **Developer mode** (top right).
-3. Click **Load unpacked** and choose the `dist/` folder.
+### 2. Turn on Developer mode
 
-![Developer mode and Load unpacked on chrome://extensions](docs/images/step-extensions.svg)
+Open `chrome://extensions` and switch on **Developer mode** (top right). Three buttons appear
+under the title.
+
+![chrome://extensions with Developer mode on](docs/images/ext-1-developer-mode.png)
+
+### 3. Load the extension
+
+Click **Load unpacked** and choose the unzipped folder (the one that contains `manifest.json`).
+Better Chess Review now shows up in the list.
+
+![Better Chess Review loaded on chrome://extensions](docs/images/ext-2-loaded.png)
 
 ### 4. Pin it and set your username
 
@@ -62,8 +71,9 @@ result, and open any of them in the review.
 
 ### Updating
 
-Pull or download the new code, run `npm run build` again, then click the reload icon on the
-extension's card in `chrome://extensions`.
+Download the newest release zip and unzip it over the old folder (or run `npm run build` again if
+you built from source), then click the reload icon on the extension's card in
+`chrome://extensions`.
 
 ### Troubleshooting
 
@@ -72,7 +82,10 @@ extension's card in `chrome://extensions`.
   chess.com's archive; the extension keeps checking for a short while.
 - **Analysis feels slow**: tick **Fast mode** or lower the engine depth. Only one review tab
   analyses at a time; others wait their turn.
-- **`npm` is not recognised**: install Node.js and open a new terminal window.
+- **`npm` is not recognised** (building from source only): install Node.js and open a new terminal
+  window.
+- **"Manifest file is missing" when loading**: you picked the wrong folder. Choose the one that
+  directly contains `manifest.json`.
 
 ### For developers
 
