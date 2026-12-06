@@ -25,6 +25,17 @@ const STARTUP_IDLE_MS = 15_000;
 // Generous: deep searches on the single-threaded build can be quiet for a long while.
 const SEARCH_IDLE_MS = 120_000;
 
+/** When to end a search: at a depth, or after a number of positions. */
+export type SearchLimit = { depth: number } | { nodes: number };
+
+/**
+ * Threads for the multi-threaded build: half the logical cores, which is the number of physical
+ * cores on most machines. Using hyper-threads too made searches several times slower.
+ */
+export function engineThreads(logicalCores: number): number {
+  return Math.max(1, Math.min(Math.floor(logicalCores / 2), 8));
+}
+
 export class Engine {
   multiThreaded = false;
   private worker!: Worker;
@@ -121,7 +132,7 @@ export class Engine {
     this.send('uci');
     await uciOk;
     if (multiThreaded) {
-      const threads = Math.max(1, Math.min((navigator.hardwareConcurrency || 2) - 1, 8));
+      const threads = engineThreads(navigator.hardwareConcurrency || 2);
       this.send(`setoption name Threads value ${threads}`);
     }
     this.send('setoption name Hash value 64');
@@ -131,10 +142,14 @@ export class Engine {
     await readyOk;
   }
 
-  /** Analyses one position. Calls are queued, so it's safe to fire many at once. */
-  analyse(fen: string, depth: number, multiPv = 1): Promise<AnalysisResult> {
+  /**
+   * Analyses one position. Calls are queued, so it's safe to fire many at once. Aborting `signal`
+   * drops a waiting search or cuts a running one short; either way the promise rejects.
+   */
+  analyse(fen: string, limit: SearchLimit, multiPv = 1, signal?: AbortSignal): Promise<AnalysisResult> {
     const run = async (): Promise<AnalysisResult> => {
       await this.ready;
+      signal?.throwIfAborted();
       const whiteToMove = fen.split(' ')[1] !== 'b';
       const sign = whiteToMove ? 1 : -1;
       const lines: EngineLine[] = [];
@@ -155,8 +170,11 @@ export class Engine {
           };
         },
       );
-      this.send(`go depth ${depth}`);
-      const bestLine = await done;
+      this.send('depth' in limit ? `go depth ${limit.depth}` : `go nodes ${limit.nodes}`);
+      const stop = () => this.send('stop');
+      signal?.addEventListener('abort', stop, { once: true });
+      const bestLine = await done.finally(() => signal?.removeEventListener('abort', stop));
+      signal?.throwIfAborted();
       const best = bestLine.split(' ')[1];
       return {
         depth: reachedDepth,
@@ -167,11 +185,6 @@ export class Engine {
     const result = this.queue.then(run, run);
     this.queue = result.catch(() => undefined);
     return result;
-  }
-
-  /** Asks a running search to finish early; its promise resolves with what it has so far. */
-  stop(): void {
-    if (!this.dead) this.worker?.postMessage('stop');
   }
 
   terminate(): void {

@@ -47,10 +47,16 @@ function Popup() {
         Open a review automatically when a game ends
       </label>
 
+      <label className="row">
+        <input type="checkbox" checked={settings.fast} onChange={(e) => update({ fast: e.target.checked })} />
+        Fast mode (quicker, a little less accurate)
+      </label>
+
       <label>
-        Engine depth: {settings.depth}
+        Engine depth: {settings.fast ? 'not used in fast mode' : settings.depth}
         <input
           type="range"
+          disabled={settings.fast}
           min={10}
           max={24}
           value={settings.depth}

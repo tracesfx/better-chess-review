@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import openings from '../data/openings.json';
 import { CLASSIFICATION_LABEL, formatEval, whiteWinPercent, winPercentLoss, type Classification } from '../lib/analysis';
 import { reviewMove } from '../lib/classify';
-import type { AnalysisResult, Evaluation } from '../lib/engine';
+import type { AnalysisResult, EngineLine, Evaluation } from '../lib/engine';
 import type { StoredReview } from '../lib/messages';
 import { findOpening, type OpeningBook } from '../lib/openings';
 import { buildReport } from '../lib/report';
@@ -12,7 +12,7 @@ import { Board } from './Board';
 import { EvalGraph } from './EvalGraph';
 import { parseGame, terminalEval, uci, uciToSan, type ParsedGame } from './game';
 import { Summary } from './Summary';
-import { useAnalysis, useExplorer } from './useAnalysis';
+import { useAnalysis, useViewed } from './useAnalysis';
 
 const BOOK = openings as unknown as OpeningBook;
 
@@ -58,7 +58,7 @@ export function App() {
 }
 
 function Review({ review, game }: { review: StoredReview; game: ParsedGame }) {
-  const { results, engineInfo, engineError, retry: retryAnalysis } = useAnalysis(game);
+  const { results, engineInfo, engineError, retry: retryAnalysis, getEngine } = useAnalysis(game);
   const h = game.headers;
   const username = review.username?.toLowerCase();
   const userIsWhite = !!username && h.White?.toLowerCase() === username;
@@ -89,13 +89,17 @@ function Review({ review, game }: { review: StoredReview; game: ParsedGame }) {
   const offLine = retry ? retry.tried : line.at(-1);
   const basePly = retry ? retry.index : ply;
   const fen = offLine?.after ?? game.fens[basePly];
-  const explorer = useExplorer(offLine ? fen : null);
+  // Search the position being looked at: any off the game's line, and for the third engine line,
+  // positions on it once they have been analysed.
+  const explorer = useViewed(offLine || (!retry && results[basePly]) ? fen : null, getEngine);
   const resultFor = (position: string): AnalysisResult | null => {
     const i = game.fens.indexOf(position);
     return (i >= 0 ? results[i] : null) ?? explorer.cache[position] ?? null;
   };
   const here = offLine ? resultFor(fen) : results[basePly];
   const currentEval: Evaluation | undefined = offLine ? (terminalEval(fen) ?? here?.lines[0]) : evals[basePly];
+
+  const lines = withExtraLine(here?.lines ?? [], explorer.cache[fen]?.lines ?? []);
 
   const lastMove: Move | undefined = offLine ?? (basePly > 0 ? game.moves[basePly - 1] : undefined);
   const before = lastMove ? resultFor(lastMove.before) : null;
@@ -277,7 +281,7 @@ function Review({ review, game }: { review: StoredReview; game: ParsedGame }) {
         {!retry && (
           <div className="engine-lines">
             {explorer.error && <div className="engine-error">Engine: {explorer.error}</div>}
-            {here?.lines.map((l, i) => (
+            {lines.map((l, i) => (
               <button
                 key={i}
                 title="Play the first move of this line"
@@ -315,6 +319,13 @@ function Review({ review, game }: { review: StoredReview; game: ParsedGame }) {
       </div>
     </div>
   );
+}
+
+/** The game analysis keeps two lines per position; adds a third from a closer look at it. */
+function withExtraLine(lines: EngineLine[], closer: EngineLine[]): EngineLine[] {
+  if (lines.length === 0) return closer;
+  const extra = closer.filter((c) => !lines.some((l) => l.pv[0] === c.pv[0]));
+  return [...lines, ...extra].slice(0, 3);
 }
 
 /** An engine line in SAN. */

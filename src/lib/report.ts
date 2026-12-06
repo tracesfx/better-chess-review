@@ -2,7 +2,7 @@
 
 import type { Move } from 'chess.js';
 import { gameAccuracy, whiteWinPercent, type Classification } from './analysis.ts';
-import { reviewMove } from './classify.ts';
+import { reviewMove, type MoveContext } from './classify.ts';
 import type { AnalysisResult, Evaluation } from './engine';
 import { gamePhases, PHASES, type Phase } from './phases.ts';
 import { playedLikeRating, timeClassOf } from './rating.ts';
@@ -38,6 +38,24 @@ export interface ReportInput {
   headers: Record<string, string | null>;
 }
 
+type Reviewed = ReturnType<typeof reviewMove>;
+
+/**
+ * Labels already worked out. The report is rebuilt after every analysed position, and labelling
+ * is too slow to repeat for the whole game each time.
+ */
+const memo = new WeakMap<AnalysisResult, { inputs: unknown[]; reviewed: Reviewed }>();
+
+function reviewOnce(context: MoveContext): Reviewed {
+  const { move, before, after, isBook, previous } = context;
+  const inputs = [move, after, isBook, previous?.loss];
+  const hit = memo.get(before);
+  if (hit && hit.inputs.every((value, i) => value === inputs[i])) return hit.reviewed;
+  const reviewed = reviewMove(context);
+  memo.set(before, { inputs, reviewed });
+  return reviewed;
+}
+
 const KEY: Classification[] = ['brilliant', 'great', 'miss', 'mistake', 'blunder'];
 
 export function buildReport({ moves, fens, evals, results, book, headers }: ReportInput): Report {
@@ -51,7 +69,7 @@ export function buildReport({ moves, fens, evals, results, book, headers }: Repo
     const lastReview = reviews[i - 1];
     const previous = last && lastReview ? { to: last.to, captured: last.captured, loss: lastReview.loss } : undefined;
     reviews.push({
-      ...reviewMove({ move, before, after, isBook: book[i] ?? false, previous }),
+      ...reviewOnce({ move, before, after, isBook: book[i] ?? false, previous }),
       moverIsWhite: move.color === 'w',
       phase: phases[i],
     });

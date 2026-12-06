@@ -52,6 +52,8 @@ Working:
 - Lichess-style weighted accuracy, per-phase grades and a "played like" rating estimate
 - Key moments and retry mistakes
 - Move pieces on the board to explore other lines; top three engine lines
+- Review tabs analyse one at a time, finished analyses are saved, and a fast mode in the popup
+  trades a little accuracy for speed
 - Our own piece set and badges
 
 Later:

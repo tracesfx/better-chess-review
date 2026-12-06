@@ -5,12 +5,15 @@ export interface Settings {
   autoOpen: boolean;
   /** Search depth per position. */
   depth: number;
+  /** Search a fixed number of positions instead: quicker, a little less accurate. */
+  fast: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   username: '',
   autoOpen: true,
   depth: 16,
+  fast: false,
 };
 
 export async function getSettings(): Promise<Settings> {

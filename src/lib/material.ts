@@ -1,18 +1,34 @@
-import { Chess, type Move, type Square } from 'chess.js';
+import { Chess, type Color, type Move, type Square } from 'chess.js';
 
 export const PIECE_VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
-/** Material the side to move can win by capturing on `square`, assuming both sides may stop. */
-function exchangeGain(chess: Chess, square: Square): number {
-  const captures = chess.moves({ verbose: true }).filter((m) => m.to === square && m.captured);
-  if (captures.length === 0) return 0;
-  // Recapture with the least valuable piece; the king last.
-  const cost = (m: Move) => (m.piece === 'k' ? 100 : PIECE_VALUE[m.piece]);
-  const move = captures.reduce((a, b) => (cost(b) < cost(a) ? b : a));
-  chess.move(move);
-  const gain = PIECE_VALUE[move.captured!] - exchangeGain(chess, square);
-  chess.undo();
-  return Math.max(0, gain);
+const other = (color: Color): Color => (color === 'w' ? 'b' : 'w');
+
+/**
+ * Material `side` can win by capturing on `square`, assuming both sides may stop. Works from
+ * attacker lists, which is far cheaper than generating moves. `chess` is restored afterwards.
+ */
+function exchangeGain(chess: Chess, square: Square, side: Color): number {
+  const target = chess.get(square)!;
+  // Cheapest attacker first; the king last.
+  const attackers = chess
+    .attackers(square, side)
+    .map((from) => ({ from, piece: chess.get(from)! }))
+    .sort((a, b) => (PIECE_VALUE[a.piece.type] || 100) - (PIECE_VALUE[b.piece.type] || 100));
+
+  for (const { from, piece } of attackers) {
+    chess.remove(from);
+    chess.remove(square);
+    chess.put(piece, square);
+    const king = chess.findPiece({ type: 'k', color: side })[0];
+    const legal = !king || !chess.isAttacked(king, other(side)); // not pinned, not into check
+    const gain = legal ? PIECE_VALUE[target.type] - exchangeGain(chess, square, other(side)) : 0;
+    chess.remove(square);
+    chess.put(target, square);
+    chess.put(piece, from);
+    if (legal) return Math.max(0, gain);
+  }
+  return 0;
 }
 
 /** Pieces (not pawns or kings) of the side NOT to move that can be won, with the material at stake. */
@@ -22,7 +38,7 @@ function hanging(fen: string): Map<Square, number> {
   const out = new Map<Square, number>();
   for (const piece of chess.board().flat()) {
     if (!piece || piece.color !== them || piece.type === 'p' || piece.type === 'k') continue;
-    const gain = exchangeGain(chess, piece.square);
+    const gain = exchangeGain(chess, piece.square, chess.turn());
     if (gain > 0) out.set(piece.square, gain);
   }
   return out;

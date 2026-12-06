@@ -37,6 +37,7 @@ npm run watch       # rebuilds pages/background only, and empties dist/ (see bel
 | `src/lib/analysis.ts` | Win%, loss thresholds, labels and colours, weighted accuracy |
 | `src/lib/classify.ts`, `material.ts` | Per-move label; sacrifice detection by static exchange |
 | `src/lib/rating.ts` | "Played like" estimate |
+| `src/lib/savedAnalysis.ts` | Finished analyses in `chrome.storage.local` (bump `VERSION` on engine changes) |
 | `src/lib/report.ts`, `phases.ts`, `openings.ts` | Per-game summary, game phases, book lookup |
 | `data/openings/`, `src/data/openings.json` | lichess-org/chess-openings (CC0) and the generated book |
 | `references/` | Untracked chess.com artwork, for visual reference only |
@@ -59,6 +60,16 @@ npm run watch       # rebuilds pages/background only, and empties dist/ (see bel
 - `Evaluation` has exactly one of `cp` / `mate`. Checkmated positions use `±MATED_CP`.
 - chess.com's formulas are not public. `analysis.ts` uses Lichess formulas and approximate
   thresholds, so say "approximates" rather than "matches".
+
+## Performance
+
+- Engine threads are half the logical cores. Using all but one made depth-14 searches several
+  times slower on the user's 4-core/8-thread laptop.
+- Each tab has one engine, shared by the game analysis and the viewed position (`useAnalysis.ts`).
+  Tabs take turns through a Web Lock.
+- The report is rebuilt after every position, so per-move work must be memoised and cheap. Avoid
+  chess.js verbose move generation in per-move code.
+- Some positions take far longer than average to reach a fixed depth.
 
 ## State
 
