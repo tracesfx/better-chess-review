@@ -4,20 +4,85 @@ A Chrome (Manifest V3) extension that opens a game review in a new tab when a ch
 finishes. All analysis runs locally with Stockfish compiled to WebAssembly; nothing is sent
 anywhere except requests to chess.com's public API to fetch your game's PGN.
 
-## Build & load
+## Install guide
+
+Better Chess Review is not on the Chrome Web Store yet, so you load it by hand. It takes about
+five minutes and works in Chrome, Edge, Brave and other Chromium browsers.
+
+![The review page](docs/images/review.png)
+
+### 1. Get the code
+
+Download it from GitHub (**Code → Download ZIP**) and unzip it, or clone it:
+
+```sh
+git clone https://github.com/tracesfx/better-chess-review.git
+cd better-chess-review
+```
+
+### 2. Build it
+
+Install [Node.js](https://nodejs.org) (the current LTS is fine), then run this in the project folder:
 
 ```sh
 npm install
 npm run build
-npm test
 ```
 
-Then open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and pick the
-`dist/` folder. After code changes, run `npm run build` again and click the reload icon on the
-extension card.
+This creates a `dist/` folder. That folder is the extension.
 
-Open the extension popup and set your chess.com username. You can also review your latest game,
-browse your past games, or review a pasted PGN from there.
+### 3. Load it into Chrome
+
+1. Open `chrome://extensions` in the address bar.
+2. Turn on **Developer mode** (top right).
+3. Click **Load unpacked** and choose the `dist/` folder.
+
+![Developer mode and Load unpacked on chrome://extensions](docs/images/step-extensions.svg)
+
+### 4. Pin it and set your username
+
+Pin the extension so it is always one click away, then open it and type your chess.com username.
+
+![Pinning the extension](docs/images/step-pin.svg)
+
+<img src="docs/images/popup.png" alt="The extension popup" width="300">
+
+- **Open a review automatically when a game ends**: leave this on and play as usual. When your
+  game finishes, a review tab opens by itself.
+- **Fast mode**: quicker, a little less accurate.
+- **Engine depth**: higher is more accurate and slower.
+- **Review my latest game**, or paste any PGN to review it.
+
+### 5. Browse your past games
+
+Click **Browse my games** in the popup to see your games by month, filter them by time control or
+result, and open any of them in the review.
+
+![Game history](docs/images/games.png)
+
+### Updating
+
+Pull or download the new code, run `npm run build` again, then click the reload icon on the
+extension's card in `chrome://extensions`.
+
+### Troubleshooting
+
+- **No review opens after a game**: check that your username is set in the popup and that you
+  are signed in to chess.com in that browser. The game can take a few seconds to appear in
+  chess.com's archive; the extension keeps checking for a short while.
+- **Analysis feels slow**: tick **Fast mode** or lower the engine depth. Only one review tab
+  analyses at a time; others wait their turn.
+- **`npm` is not recognised**: install Node.js and open a new terminal window.
+
+### For developers
+
+```sh
+npm test            # unit tests
+npm run typecheck
+```
+
+`npm run watch` rebuilds the pages but empties `dist/`, so run `npm run build` before loading the
+extension.
 
 ## How it works
 

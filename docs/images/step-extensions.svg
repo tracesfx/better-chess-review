@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 330" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="760" height="330" rx="10" fill="#302e2b"/>
+  <rect x="16" y="14" width="728" height="34" rx="17" fill="#1f1e1c"/>
+  <text x="40" y="36" font-size="15" fill="#c3c2c1">chrome://extensions</text>
+  <rect x="16" y="62" width="728" height="46" fill="#262522"/>
+  <text x="34" y="91" font-size="18" font-weight="700" fill="#fff">Extensions</text>
+  <text x="560" y="91" font-size="14" fill="#c3c2c1">Developer mode</text>
+  <rect x="680" y="76" width="44" height="22" rx="11" fill="#81b64c"/>
+  <circle cx="713" cy="87" r="8" fill="#fff"/>
+  <rect x="546" y="70" width="188" height="34" rx="8" fill="none" stroke="#f08c28" stroke-width="3"/>
+  <circle cx="530" cy="60" r="13" fill="#f08c28"/><text x="530" y="66" font-size="16" font-weight="700" text-anchor="middle" fill="#262522">1</text>
+  <rect x="34" y="128" width="150" height="38" rx="8" fill="#81b64c"/>
+  <text x="109" y="153" font-size="15" font-weight="700" text-anchor="middle" fill="#fff">Load unpacked</text>
+  <rect x="26" y="120" width="166" height="54" rx="10" fill="none" stroke="#f08c28" stroke-width="3"/>
+  <circle cx="206" cy="124" r="13" fill="#f08c28"/><text x="206" y="130" font-size="16" font-weight="700" text-anchor="middle" fill="#262522">2</text>
+  <rect x="34" y="196" width="320" height="110" rx="10" fill="#262522"/>
+  <rect x="52" y="214" width="40" height="40" rx="8" fill="#81b64c"/>
+  <circle cx="72" cy="232" r="9" fill="none" stroke="#fff" stroke-width="3"/><path d="M79 239 L88 248" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+  <text x="106" y="232" font-size="16" font-weight="700" fill="#fff">Better Chess Review</text>
+  <text x="106" y="254" font-size="13" fill="#c3c2c1">Appears here once loaded</text>
+  <rect x="52" y="272" width="62" height="22" rx="11" fill="#81b64c"/><circle cx="102" cy="283" r="8" fill="#fff"/>
+</svg>
