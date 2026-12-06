@@ -2,6 +2,7 @@
 // background worker. It deliberately never reads moves or positions from the page, so the
 // extension can't be used for assistance during a live game (fair play).
 
+import { createGameOverTracker } from './lib/gameOver';
 import type { Message } from './lib/messages';
 
 // TODO: verify these against the current chess.com DOM; they change over time.
@@ -15,14 +16,13 @@ const GAME_OVER_SELECTORS = [
 
 const GAME_ID_RE = /\/game\/(?:live\/|daily\/)?(\d+)/;
 
-let reportedFor: string | null = null;
+const shouldReport = createGameOverTracker();
 
 function check(): void {
-  if (!GAME_OVER_SELECTORS.some((s) => document.querySelector(s))) return;
+  const isOver = GAME_OVER_SELECTORS.some((s) => document.querySelector(s));
   const gameId = location.pathname.match(GAME_ID_RE)?.[1] ?? null;
   const key = gameId ?? location.href;
-  if (reportedFor === key) return;
-  reportedFor = key;
+  if (!shouldReport(isOver, key)) return;
   const msg: Message = { type: 'GAME_OVER', gameId };
   chrome.runtime.sendMessage(msg).catch(() => {
     // Extension reloaded or worker unavailable; nothing to do.

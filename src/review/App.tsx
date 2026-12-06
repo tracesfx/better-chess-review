@@ -32,6 +32,8 @@ function useStoredReview(): { review?: StoredReview; error?: string } {
 function useAnalysis(game: ParsedGame | null) {
   const [results, setResults] = useState<(AnalysisResult | null)[]>([]);
   const [engineInfo, setEngineInfo] = useState('');
+  const [engineError, setEngineError] = useState('');
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!game) return;
@@ -39,8 +41,9 @@ function useAnalysis(game: ParsedGame | null) {
     const engine = new Engine();
     setResults(game.fens.map(() => null));
     setEngineInfo('Starting engine…');
+    setEngineError('');
 
-    (async () => {
+    const run = async () => {
       const { multiThreaded } = await engine.whenReady();
       if (cancelled) return;
       setEngineInfo(`Stockfish 19 lite (${multiThreaded ? 'multi' : 'single'}-threaded)`);
@@ -51,15 +54,22 @@ function useAnalysis(game: ParsedGame | null) {
         if (cancelled) return;
         setResults((prev) => prev.map((p, j) => (j === i ? r : p)));
       }
-    })();
+    };
+    run().catch((err: unknown) => {
+      if (cancelled) return;
+      console.error('[better-chess-review]', err);
+      engine.terminate();
+      setEngineInfo('');
+      setEngineError(err instanceof Error ? err.message : String(err));
+    });
 
     return () => {
       cancelled = true;
       engine.terminate();
     };
-  }, [game]);
+  }, [game, attempt]);
 
-  return { results, engineInfo };
+  return { results, engineInfo, engineError, retry: () => setAttempt((a) => a + 1) };
 }
 
 interface MoveReview {
@@ -78,7 +88,7 @@ export function App() {
       return null;
     }
   }, [review]);
-  const { results, engineInfo } = useAnalysis(game);
+  const { results, engineInfo, engineError, retry } = useAnalysis(game);
   const [ply, setPly] = useState(0);
 
   const evals: (Evaluation | undefined)[] = useMemo(
@@ -174,7 +184,12 @@ export function App() {
           )}
         </div>
 
-        {progress < 100 && (
+        {engineError && (
+          <div className="engine-error" role="alert">
+            Analysis stopped: {engineError} <button onClick={retry}>Retry</button>
+          </div>
+        )}
+        {!engineError && progress < 100 && (
           <div className="progress">
             Analysing… {progress}% <progress value={progress} max={100} />
           </div>

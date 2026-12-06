@@ -21,12 +21,18 @@ export interface AnalysisResult {
 
 const MULTI_THREADED = '/engine/stockfish-19-lite.js';
 const SINGLE_THREADED = '/engine/stockfish-19-lite-single.js';
+const STARTUP_IDLE_MS = 15_000;
+// Generous: deep searches on the single-threaded build can be quiet for a long while.
+const SEARCH_IDLE_MS = 120_000;
 
 export class Engine {
   multiThreaded = false;
   private worker!: Worker;
   private ready: Promise<void>;
   private queue: Promise<unknown> = Promise.resolve();
+  /** Why the current worker is unusable, if it is. */
+  private dead: Error | null = null;
+  private readonly pending = new Set<(err: Error) => void>();
 
   constructor() {
     this.ready = this.start();
@@ -44,7 +50,7 @@ export class Engine {
     // threads. If either is missing, fall back to the single-threaded build.
     if (self.crossOriginIsolated === true) {
       try {
-        this.worker = new Worker(MULTI_THREADED);
+        this.spawn(MULTI_THREADED);
         await this.init(true);
         this.multiThreaded = true;
         return;
@@ -53,51 +59,74 @@ export class Engine {
         this.worker.terminate();
       }
     }
-    this.worker = new Worker(SINGLE_THREADED);
+    this.spawn(SINGLE_THREADED);
     await this.init(false);
+  }
+
+  private spawn(script: string): void {
+    this.dead = null;
+    this.worker = new Worker(script);
+    this.worker.addEventListener('error', (e) => this.fail(new Error(e.message || 'engine worker error')));
+  }
+
+  /** Marks the worker unusable and rejects everything waiting on it. */
+  private fail(err: Error): void {
+    this.dead ??= err;
+    for (const reject of [...this.pending]) reject(this.dead);
   }
 
   private send(cmd: string): void {
     this.worker.postMessage(cmd);
   }
 
-  /** Resolves with the first line matching `done`; every line is passed to `onLine`. */
-  private until(done: (line: string) => boolean, onLine?: (line: string) => void): Promise<string> {
-    return new Promise((resolve) => {
+  /**
+   * Resolves with the first line matching `done`; every line is passed to `onLine`. Rejects if the
+   * worker errors, is terminated, or stays silent for `idleMs`.
+   */
+  private until(done: (line: string) => boolean, idleMs: number, onLine?: (line: string) => void): Promise<string> {
+    return new Promise((resolve, reject) => {
+      if (this.dead) return reject(this.dead);
+      const worker = this.worker;
+      let timer: ReturnType<typeof setTimeout>;
+      const cleanup = () => {
+        clearTimeout(timer);
+        worker.removeEventListener('message', handler);
+        this.pending.delete(abort);
+      };
+      const abort = (err: Error) => {
+        cleanup();
+        reject(err);
+      };
+      const arm = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => this.fail(new Error('engine stopped responding')), idleMs);
+      };
       const handler = (e: MessageEvent) => {
+        arm();
         const line = String(e.data);
         onLine?.(line);
         if (done(line)) {
-          this.worker.removeEventListener('message', handler);
+          cleanup();
           resolve(line);
         }
       };
-      this.worker.addEventListener('message', handler);
+      this.pending.add(abort);
+      worker.addEventListener('message', handler);
+      arm();
     });
   }
 
   private async init(multiThreaded: boolean): Promise<void> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const failed = new Promise<never>((_, reject) => {
-      this.worker.addEventListener('error', (e) => reject(new Error(e.message || 'engine worker error')), {
-        once: true,
-      });
-      timer = setTimeout(() => reject(new Error('engine did not start within 15s')), 15_000);
-    });
-    const uciOk = this.until((l) => l === 'uciok');
+    const uciOk = this.until((l) => l === 'uciok', STARTUP_IDLE_MS);
     this.send('uci');
-    try {
-      await Promise.race([uciOk, failed]);
-    } finally {
-      clearTimeout(timer);
-    }
+    await uciOk;
     if (multiThreaded) {
       const threads = Math.max(1, Math.min((navigator.hardwareConcurrency || 2) - 1, 8));
       this.send(`setoption name Threads value ${threads}`);
     }
     this.send('setoption name Hash value 64');
     this.send('ucinewgame');
-    const readyOk = this.until((l) => l === 'readyok');
+    const readyOk = this.until((l) => l === 'readyok', STARTUP_IDLE_MS);
     this.send('isready');
     await readyOk;
   }
@@ -115,6 +144,7 @@ export class Engine {
       this.send(`position fen ${fen}`);
       const done = this.until(
         (l) => l.startsWith('bestmove'),
+        SEARCH_IDLE_MS,
         (l) => {
           const parsed = parseInfo(l);
           if (!parsed) return;
@@ -140,6 +170,7 @@ export class Engine {
   }
 
   terminate(): void {
+    this.fail(new Error('engine terminated'));
     this.worker.terminate();
   }
 }

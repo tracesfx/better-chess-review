@@ -39,23 +39,46 @@ export async function latestGame(username: string): Promise<ArchivedGame | null>
   return (await recentGames(username))[0] ?? null;
 }
 
+export function gameIdFromUrl(url: string): string {
+  return url.slice(url.lastIndexOf('/') + 1);
+}
+
 /**
- * Waits for a just-finished game to show up in the archive.
- * Matches by game id when known, otherwise takes a game that ended after `since` (unix seconds).
+ * A game to review; `'skip'` if the reported game is old or already reviewed, so there is nothing
+ * to do; `null` if it isn't in the archive.
  */
+export type FoundGame = ArchivedGame | 'skip' | null;
+
+/**
+ * Picks the just-finished game out of `games` (newest first). Matches by game id when known,
+ * otherwise takes the newest unreviewed game. Either way it must have ended after `since`
+ * (unix seconds), so looking at an old game doesn't count as finishing one.
+ */
+export function findFinishedGame(
+  games: ArchivedGame[],
+  gameId: string | null,
+  since: number,
+  opened: Set<string> = new Set(),
+): FoundGame {
+  const isNew = (g: ArchivedGame) => g.end_time >= since && !opened.has(gameIdFromUrl(g.url));
+  if (!gameId) return games.find(isNew) ?? null;
+  const match = games.find((g) => gameIdFromUrl(g.url) === gameId);
+  if (!match) return null;
+  return isNew(match) ? match : 'skip';
+}
+
+/** Waits for a just-finished game to show up in the archive. See `findFinishedGame`. */
 export async function waitForGame(
   username: string,
   gameId: string | null,
   since: number,
+  opened: Set<string> = new Set(),
   { attempts = 8, delayMs = 4000 } = {},
-): Promise<ArchivedGame | null> {
+): Promise<FoundGame> {
   for (let i = 0; i < attempts; i++) {
-    const games = await recentGames(username);
-    const match = gameId
-      ? games.find((g) => g.url.endsWith(`/${gameId}`))
-      : games.find((g) => g.end_time >= since);
-    if (match) return match;
-    await new Promise((r) => setTimeout(r, delayMs));
+    if (i > 0) await new Promise((r) => setTimeout(r, delayMs));
+    const found = findFinishedGame(await recentGames(username), gameId, since, opened);
+    if (found) return found;
   }
   return null;
 }

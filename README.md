@@ -9,6 +9,7 @@ anywhere except requests to chess.com's public API to fetch your game's PGN.
 ```sh
 npm install
 npm run build
+npm test
 ```
 
 Then open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and pick the

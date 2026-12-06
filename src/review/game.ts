@@ -1,5 +1,5 @@
 import { Chess, type Move } from 'chess.js';
-import { MATED_CP } from '../lib/analysis';
+import { MATED_CP } from '../lib/analysis.ts';
 import type { Evaluation } from '../lib/engine';
 
 export interface ParsedGame {

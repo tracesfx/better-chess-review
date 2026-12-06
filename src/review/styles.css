@@ -104,7 +104,7 @@ body {
 }
 
 .controls { display: flex; gap: 6px; justify-content: center; }
-.controls button, .move {
+.controls button, .move, .engine-error button {
   background: var(--panel);
   color: var(--text);
   border: 1px solid #3a3e44;
@@ -130,6 +130,8 @@ body {
 .meta a { color: var(--c-great); }
 .progress { display: flex; align-items: center; gap: 8px; font-size: 12px; }
 .progress progress { flex: 1; }
+.engine-error { font-size: 13px; color: #e0685c; }
+.engine-error button { margin-left: 8px; padding: 4px 10px; }
 
 .accuracy { display: flex; gap: 12px; }
 .accuracy > div {

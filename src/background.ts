@@ -1,3 +1,4 @@
+import { createAutoReviewer } from './lib/autoReview';
 import { latestGame, waitForGame } from './lib/chesscom';
 import type { Message, MessageResponse, StoredReview } from './lib/messages';
 import { getSettings } from './lib/settings';
@@ -8,29 +9,33 @@ async function openReview(review: StoredReview): Promise<void> {
   await chrome.tabs.create({ url: chrome.runtime.getURL(`review/index.html?id=${id}`) });
 }
 
-/** Avoid opening two tabs for the same game (the content script can fire more than once). */
-async function alreadyOpened(key: string): Promise<boolean> {
-  const storageKey = `opened:${key}`;
-  const hit = await chrome.storage.session.get(storageKey);
-  if (hit[storageKey]) return true;
-  await chrome.storage.session.set({ [storageKey]: true });
-  return false;
-}
+const OPENED_PREFIX = 'opened:';
+
+const autoReview = createAutoReviewer({
+  waitForGame,
+  async openedIds() {
+    const all = await chrome.storage.session.get(null);
+    return new Set(
+      Object.keys(all)
+        .filter((k) => k.startsWith(OPENED_PREFIX))
+        .map((k) => k.slice(OPENED_PREFIX.length)),
+    );
+  },
+  markOpened: (id) => chrome.storage.session.set({ [`${OPENED_PREFIX}${id}`]: true }),
+  async openReview(game) {
+    const { username } = await getSettings();
+    await openReview({ pgn: game.pgn, username, url: game.url });
+  },
+  now: () => Math.floor(Date.now() / 1000),
+});
 
 async function handle(msg: Message): Promise<void> {
   const settings = await getSettings();
 
   switch (msg.type) {
-    case 'GAME_OVER': {
-      if (!settings.autoOpen || !settings.username) return;
-      const since = Math.floor(Date.now() / 1000) - 120;
-      if (msg.gameId && (await alreadyOpened(msg.gameId))) return;
-      const game = await waitForGame(settings.username, msg.gameId, since);
-      if (!game?.pgn) throw new Error('Finished game not found in the chess.com archive yet.');
-      if (!msg.gameId && (await alreadyOpened(game.url))) return;
-      await openReview({ pgn: game.pgn, username: settings.username, url: game.url });
+    case 'GAME_OVER':
+      if (settings.autoOpen && settings.username) await autoReview(settings.username, msg.gameId);
       return;
-    }
     case 'REVIEW_LATEST': {
       if (!settings.username) throw new Error('Set your chess.com username first.');
       const game = await latestGame(settings.username);
