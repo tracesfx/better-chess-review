@@ -42,8 +42,11 @@ npm run watch       # rebuilds pages/background only, and empties dist/ (see bel
 | `data/openings/`, `src/data/openings.json` | lichess-org/chess-openings (CC0) and the generated book |
 | `references/` | Untracked chess.com artwork, for visual reference only |
 | `src/lib/messages.ts`, `settings.ts` | Message types; `chrome.storage.sync` settings |
-| `src/review/` | Review page (`App.tsx` holds the analysis hook and move reviews) |
-| `src/popup/` | Settings, "review latest", paste PGN |
+| `src/review/` | Review page (`App.tsx` holds the analysis hook and move reviews; `Board.tsx` animates moves and handles dragging; `clocks.ts` reads `[%clk]` comments) |
+| `src/popup/` | Settings, "review latest", "browse my games", paste PGN |
+| `src/games/`, `src/lib/gameSummary.ts` | Game history page and what it shows per game |
+| `src/theme.css` | Shared palette and button styles (page `#302e2b`, panels `#262522`, green `#81b64c`) |
+| `public/icons/` | Extension icon PNGs (own design: lens over a pawn on green) |
 | `public/manifest.json` | Manifest, including COOP/COEP needed for multi-threaded WASM |
 | `scripts/copy-engine.mjs` | Copies the lite Stockfish builds into `dist/engine/` |
 
@@ -54,6 +57,8 @@ npm run watch       # rebuilds pages/background only, and empties dist/ (see bel
 - **Local only:** no analysis servers or telemetry. The only network access is chess.com's public API.
 - **License:** GPL-3.0 because Stockfish.js is bundled. New dependencies and assets must be
   GPL-compatible. Do not copy chess.com's piece art, icons, sounds or coach text.
+  Layout and colours follow chess.com's review as measured on its analysis page (30 px eval bar,
+  40 px player rows, side panel on darker background); copy proportions and colours, never assets.
   `references/` stays gitignored; `Pieces.tsx` and `Badge.tsx` are drawn from scratch (same
   colours, similar ideas) and must not be traced from or import those images.
 - The content script is built separately as a single IIFE; it cannot load ES module chunks.
@@ -69,7 +74,8 @@ npm run watch       # rebuilds pages/background only, and empties dist/ (see bel
   Tabs take turns through a Web Lock.
 - The report is rebuilt after every position, so per-move work must be memoised and cheap. Avoid
   chess.js verbose move generation in per-move code.
-- Some positions take far longer than average to reach a fixed depth.
+- Some positions take far longer than average to reach a fixed depth, so depth mode also caps
+  each search at `DEPTH_MODE_NODES` (about two seconds).
 
 ## State
 
@@ -86,4 +92,4 @@ against chess.com. Labels can differ slightly between runs with the multi-thread
 ## Roadmap
 
 The remaining list is in `README.md` ("Status"). The user has decided to skip written coach
-explanations, and to leave polish (sounds, clock times, icons, full engine) for later.
+explanations, and to leave polish (sounds, full engine) for later.

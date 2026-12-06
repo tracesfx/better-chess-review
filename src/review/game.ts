@@ -1,6 +1,7 @@
 import { Chess, type Move } from 'chess.js';
 import { MATED_CP } from '../lib/analysis.ts';
 import type { Evaluation } from '../lib/engine';
+import { parseClocks, type Clocks } from './clocks.ts';
 
 export interface ParsedGame {
   headers: Record<string, string | null>;
@@ -9,18 +10,22 @@ export interface ParsedGame {
   fens: string[];
   /** Known evaluation for positions where the game is over (no engine needed), else null. */
   terminal: (Evaluation | null)[];
+  /** Time left after each move, when the PGN records it. */
+  clocks: Clocks;
 }
 
 export function parseGame(pgn: string): ParsedGame {
   const chess = new Chess();
   chess.loadPgn(pgn);
   const moves = chess.history({ verbose: true });
+  const headers = chess.getHeaders();
   const fens = moves.length ? [moves[0].before, ...moves.map((m) => m.after)] : [chess.fen()];
   return {
-    headers: chess.getHeaders(),
+    headers,
     moves,
     fens,
     terminal: fens.map(terminalEval),
+    clocks: parseClocks(moves, chess.getComments(), headers.TimeControl),
   };
 }
 

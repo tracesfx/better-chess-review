@@ -21,6 +21,7 @@ export default defineConfig({
       input: {
         review: resolve(src, 'review/index.html'),
         popup: resolve(src, 'popup/index.html'),
+        games: resolve(src, 'games/index.html'),
         background: resolve(src, 'background.ts'),
       },
       output: {

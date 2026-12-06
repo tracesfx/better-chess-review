@@ -1,6 +1,6 @@
 // Our own piece set, drawn from scratch as flat SVG.
 
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 const COLORS = {
   w: { fill: '#f8f7f2', line: '#46433f', shade: '#00000017', detail: '#46433f' },
@@ -43,13 +43,23 @@ const SHAPES: Record<string, { body: string; details?: (color: string) => ReactN
 
 const BALLS: [number, number][] = [[19, 27], [36, 19], [50, 14], [64, 19], [81, 27]];
 
-export function Piece({ type, color }: { type: string; color: 'w' | 'b' }) {
+export function Piece({
+  type,
+  color,
+  className = 'piece',
+  style,
+}: {
+  type: string;
+  color: 'w' | 'b';
+  className?: string;
+  style?: CSSProperties;
+}) {
   const c = COLORS[color];
   const shape = SHAPES[type];
   const clip = `shade-${type}`;
   const outline = { fill: c.fill, stroke: c.line, strokeWidth: 3, strokeLinejoin: 'round' as const };
   return (
-    <svg className="piece" viewBox="0 0 100 100" aria-label={`${color}${type}`}>
+    <svg className={className} style={style} viewBox="0 0 100 100" aria-label={`${color}${type}`}>
       <clipPath id={clip}>
         <path d={shape.body} />
         <path d={BASE} />

@@ -12,7 +12,7 @@ export interface Store {
 export type Results = (AnalysisResult | null)[];
 
 /** Bump when the engine or the stored shape changes. */
-const VERSION = 'sf19-lite-1';
+const VERSION = 'sf19-lite-2';
 const INDEX = 'analysisIndex';
 export const MAX_SAVED = 50;
 /** Moves of each principal variation worth keeping. */

@@ -65,10 +65,13 @@ test('terminate rejects a search in progress', async () => {
   await search;
 });
 
-test('searches by node count', async () => {
+test('searches by node count, or by depth with a cap on nodes', async () => {
   mode = 'ok';
-  await new Engine().analyse(FEN, { nodes: 1000 });
+  const engine = new Engine();
+  await engine.analyse(FEN, { nodes: 1000 });
   assert.equal(sent.at(-1), 'go nodes 1000');
+  await engine.analyse(FEN, { depth: 14, nodes: 5_000_000 });
+  assert.equal(sent.at(-1), 'go depth 14 nodes 5000000');
 });
 
 test('aborting cuts a running search short and skips a waiting one', async () => {

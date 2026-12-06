@@ -9,17 +9,33 @@ export interface ArchivedGame {
   rules: string;
   white: { username: string; rating: number; result: string };
   black: { username: string; rating: number; result: string };
+  /** chess.com's own accuracy, present once the game has been reviewed there. */
+  accuracies?: { white: number; black: number };
 }
 
 const API = 'https://api.chess.com/pub';
 
-async function fetchMonth(username: string, year: number, month: number): Promise<ArchivedGame[]> {
-  const mm = String(month).padStart(2, '0');
-  const res = await fetch(`${API}/player/${encodeURIComponent(username.toLowerCase())}/games/${year}/${mm}`);
+/** Games of one monthly archive, given its URL. Unknown players and months come back empty. */
+export async function fetchArchive(url: string): Promise<ArchivedGame[]> {
+  if (!url.startsWith(`${API}/player/`)) throw new Error('Not a chess.com archive address');
+  const res = await fetch(url);
   if (res.status === 404) return [];
   if (!res.ok) throw new Error(`chess.com API returned ${res.status}`);
   const data = (await res.json()) as { games?: ArchivedGame[] };
   return data.games ?? [];
+}
+
+/** Addresses of a player's monthly archives, oldest first. Throws if the player doesn't exist. */
+export async function fetchArchiveUrls(username: string): Promise<string[]> {
+  const res = await fetch(`${API}/player/${encodeURIComponent(username.toLowerCase())}/games/archives`);
+  if (res.status === 404) throw new Error(`No chess.com player called "${username}".`);
+  if (!res.ok) throw new Error(`chess.com API returned ${res.status}`);
+  return ((await res.json()) as { archives?: string[] }).archives ?? [];
+}
+
+function fetchMonth(username: string, year: number, month: number): Promise<ArchivedGame[]> {
+  const mm = String(month).padStart(2, '0');
+  return fetchArchive(`${API}/player/${encodeURIComponent(username.toLowerCase())}/games/${year}/${mm}`);
 }
 
 /** Games from this month (and last month, early in the month), newest first. */

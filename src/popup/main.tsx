@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Message, MessageResponse } from '../lib/messages';
 import { DEFAULT_SETTINGS, getSettings, saveSettings, type Settings } from '../lib/settings';
+import '../theme.css';
 import './popup.css';
 
 function send(msg: Message): Promise<MessageResponse> {
@@ -31,7 +32,10 @@ function Popup() {
 
   return (
     <div className="popup">
-      <h1>Better Chess Review</h1>
+      <div className="title">
+        <img src="../icons/icon-48.png" alt="" />
+        <h1>Better Chess Review</h1>
+      </div>
 
       <label>
         chess.com username
@@ -64,12 +68,22 @@ function Popup() {
         />
       </label>
 
-      <button disabled={!settings.username} onClick={() => run({ type: 'REVIEW_LATEST' })}>
+      <button className="primary" disabled={!settings.username} onClick={() => run({ type: 'REVIEW_LATEST' })}>
         Review my latest game
       </button>
+      <button
+        className="secondary"
+        onClick={() => {
+          chrome.tabs.create({ url: chrome.runtime.getURL('games/index.html') });
+          window.close();
+        }}
+      >
+        Browse my games
+      </button>
 
+      <div className="divider" />
       <textarea rows={4} placeholder="…or paste a PGN" value={pgn} onChange={(e) => setPgn(e.target.value)} />
-      <button disabled={!pgn.trim()} onClick={() => run({ type: 'REVIEW_PGN', pgn })}>
+      <button className="secondary" disabled={!pgn.trim()} onClick={() => run({ type: 'REVIEW_PGN', pgn })}>
         Review PGN
       </button>
 

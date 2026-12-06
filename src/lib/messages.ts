@@ -4,8 +4,8 @@ export type Message =
   | { type: 'GAME_OVER'; gameId: string | null }
   /** Popup: review the user's most recent finished game. */
   | { type: 'REVIEW_LATEST' }
-  /** Popup: review a pasted PGN. */
-  | { type: 'REVIEW_PGN'; pgn: string };
+  /** Popup or games list: review a PGN, with the game's address if it has one. */
+  | { type: 'REVIEW_PGN'; pgn: string; url?: string };
 
 export type MessageResponse = { ok: true } | { ok: false; error: string };
 

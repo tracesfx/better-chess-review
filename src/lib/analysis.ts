@@ -30,6 +30,21 @@ export const CLASSIFICATION_LABEL: Record<Classification, string> = {
   blunder: 'Blunder',
 };
 
+/** Completes "<move> is …", the way chess.com words its labels. */
+export const CLASSIFICATION_PHRASE: Record<Classification, string> = {
+  brilliant: 'brilliant',
+  great: 'a great move',
+  book: 'a book move',
+  best: 'best',
+  excellent: 'excellent',
+  good: 'good',
+  forced: 'forced',
+  inaccuracy: 'an inaccuracy',
+  mistake: 'a mistake',
+  miss: 'a miss',
+  blunder: 'a blunder',
+};
+
 export const CLASSIFICATION_COLOR: Record<Classification, string> = {
   brilliant: '#26c2a3',
   great: '#749bbf',

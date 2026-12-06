@@ -1,15 +1,18 @@
 import { Chess, type Move } from 'chess.js';
 import { useEffect, useMemo, useState } from 'react';
 import openings from '../data/openings.json';
-import { CLASSIFICATION_LABEL, formatEval, whiteWinPercent, winPercentLoss, type Classification } from '../lib/analysis';
+import { CLASSIFICATION_COLOR, CLASSIFICATION_LABEL, CLASSIFICATION_PHRASE, formatEval, whiteWinPercent, winPercentLoss, type Classification } from '../lib/analysis';
 import { reviewMove } from '../lib/classify';
+import { describeTimeControl } from '../lib/gameSummary';
 import type { AnalysisResult, EngineLine, Evaluation } from '../lib/engine';
 import type { StoredReview } from '../lib/messages';
 import { findOpening, type OpeningBook } from '../lib/openings';
 import { buildReport } from '../lib/report';
+import '../theme.css';
 import { Badge } from './Badge';
 import { Board } from './Board';
 import { EvalGraph } from './EvalGraph';
+import { clockAt, formatClock, hasClocks, timeSpent } from './clocks';
 import { parseGame, terminalEval, uci, uciToSan, type ParsedGame } from './game';
 import { Summary } from './Summary';
 import { useAnalysis, useViewed } from './useAnalysis';
@@ -176,148 +179,258 @@ function Review({ review, game }: { review: StoredReview; game: ParsedGame }) {
   const previousKey = report.keyMoments.filter((i) => i + 1 < basePly).at(-1);
   const nextKey = report.keyMoments.find((i) => i + 1 > basePly);
   const whitePct = currentEval ? whiteWinPercent(currentEval) : 50;
-  const player = (c: 'White' | 'Black') => `${h[c] ?? c} (${h[`${c}Elo`] ?? '?'})`;
+
+  const score = h.Result?.split('-') ?? [];
+  const topSide = flipped ? 'White' : 'Black';
+  const bottomSide = flipped ? 'Black' : 'White';
+  const showClocks = hasClocks(game.clocks);
+  const toMove = fen.split(' ')[1] === 'b' ? 'Black' : 'White';
+  const player = (side: 'White' | 'Black') => {
+    const seconds = showClocks ? clockAt(game.clocks, game.moves, basePly, side === 'White' ? 'w' : 'b') : null;
+    return (
+      <PlayerBar
+        side={side}
+        name={h[side] ?? side}
+        rating={h[`${side}Elo`]}
+        score={side === 'White' ? score[0] : score[1]}
+        clock={seconds === null ? undefined : formatClock(seconds)}
+        active={toMove === side && !offLine}
+      />
+    );
+  };
+  const spent = !offLine && !retry && basePly > 0 ? timeSpent(game.clocks, game.moves, basePly - 1) : null;
+  const leadIsWhite = whitePct >= 50;
+  const labelAtBottom = leadIsWhite !== flipped;
 
   return (
     <div className="layout">
       <div className="board-column">
-        <div className="player">{player(flipped ? 'White' : 'Black')}</div>
+        {player(topSide)}
         <div className="board-row">
           <div className={`eval-bar${flipped ? ' flipped' : ''}`}>
             <div className="eval-bar-white" style={{ height: `${hideAnswer ? 50 : whitePct}%` }} />
-            <span className="eval-bar-label">{hideAnswer ? '?' : formatEval(currentEval)}</span>
+            <span
+              className={`eval-bar-label ${leadIsWhite ? 'on-white' : 'on-black'}`}
+              style={labelAtBottom ? { bottom: 3 } : { top: 3 }}
+            >
+              {hideAnswer ? '?' : formatEval(currentEval)}
+            </span>
           </div>
           <Board fen={fen} flipped={flipped} lastMove={lastMove} badge={label} arrow={arrow} onMove={play} />
         </div>
-        <div className="player">{player(flipped ? 'Black' : 'White')}</div>
-        <div className="controls">
+        {player(bottomSide)}
+      </div>
+
+      <aside className="sidebar">
+        <div className="sidebar-head">
+          <LensIcon />
+          <h1>Game Review</h1>
+        </div>
+
+        <div className="sidebar-body">
+          <div className="opening-card">
+            <div className="opening-name">{opening.name ? opening.name.slice(4) : 'Opening not in the book'}</div>
+            <div className="opening-meta">
+              {opening.name && <span className="eco">{opening.name.slice(0, 3)}</span>}
+              {h.TimeControl && <span>{describeTimeControl(h.TimeControl)}</span>}
+              {h.Result && <span>{h.Result}</span>}
+              {review.url && (
+                <a href={review.url} target="_blank" rel="noreferrer">
+                  View on chess.com
+                </a>
+              )}
+            </div>
+          </div>
+
+          {engineError && (
+            <div className="engine-error" role="alert">
+              Analysis stopped: {engineError}{' '}
+              <button className="secondary" onClick={retryAnalysis}>
+                Retry
+              </button>
+            </div>
+          )}
+          {!engineError && progress < 100 && (
+            <div className="progress">
+              <span>{engineInfo.startsWith('Waiting') ? engineInfo : `Analysing… ${progress}%`}</span>
+              <progress value={progress} max={100} />
+            </div>
+          )}
+
+          <Summary
+            report={report}
+            complete={progress === 100}
+            white={h.White ?? 'White'}
+            black={h.Black ?? 'Black'}
+          />
+
+          <EvalGraph
+            evals={evals}
+            current={basePly}
+            marks={report.keyMoments.map((i) => ({ ply: i + 1, type: report.moves[i]!.classification }))}
+            onSelect={goTo}
+          />
+
+          <div className="actions">
+            <button className="secondary" disabled={previousKey === undefined} onClick={() => goTo(previousKey! + 1)}>
+              ‹ Key moment
+            </button>
+            <button className="secondary" disabled={nextKey === undefined} onClick={() => goTo(nextKey! + 1)}>
+              Key moment ›
+            </button>
+            <button className="primary" disabled={!mistakes.length} onClick={() => startRetry(mistakes[0])}>
+              Retry mistakes ({mistakes.length})
+            </button>
+          </div>
+
+          {retry ? (
+            <div className="comment retry">
+              <div>
+                You played <strong>{game.moves[retry.index].san}</strong>.{' '}
+                {!verdict && `Find a better move for ${game.moves[retry.index].color === 'w' ? 'White' : 'Black'}.`}
+                {verdict === 'thinking' && `Checking ${retry.tried!.san}…`}
+                {verdict === 'solved' &&
+                  `${retry.tried!.san} is ${uci(retry.tried!) === retryBest ? 'the best move!' : 'a good answer.'}`}
+                {verdict === 'wrong' && `${retry.tried!.san} isn't it.`}
+                {retry.revealed && !retry.tried && retryBest && ` Best was ${uciToSan(game.fens[retry.index], retryBest)}.`}
+                {explorer.error && ` Engine: ${explorer.error}`}
+              </div>
+              <div className="actions">
+                {retry.tried && (
+                  <button className="secondary" onClick={() => setRetry({ index: retry.index })}>
+                    Try again
+                  </button>
+                )}
+                <button className="secondary" onClick={() => setRetry({ index: retry.index, revealed: true })}>
+                  Show best
+                </button>
+                <button className="secondary" disabled={nextMistake === undefined} onClick={() => startRetry(nextMistake!)}>
+                  Next mistake
+                </button>
+                <button className="primary" onClick={() => goTo(retry.index + 1)}>
+                  Done
+                </button>
+              </div>
+            </div>
+          ) : (
+            lastMove && (
+              <div className="comment" style={label ? { borderLeftColor: CLASSIFICATION_COLOR[label] } : undefined}>
+                <div className="comment-line">
+                  {label && <Badge type={label} className="badge big" />}
+                  <span>
+                    <strong>{lastMove.san}</strong> {label ? `is ${CLASSIFICATION_PHRASE[label]}` : '…'}
+                  </span>
+                  <span className="comment-eval">{formatEval(currentEval)}</span>
+                </div>
+                {(showBest || spent !== null) && (
+                  <div className="best-hint">
+                    {showBest && (
+                      <span>
+                        Best was <strong>{uciToSan(lastMove.before, bestBefore!)}</strong>
+                      </span>
+                    )}
+                    {spent !== null && <span>Time spent {spent < 60 ? `${spent.toFixed(1)} s` : formatClock(spent)}</span>}
+                  </div>
+                )}
+                {line.length > 0 && (
+                  <div className="variation">
+                    Exploring: {line.map((m) => m.san).join(' ')}{' '}
+                    <button className="secondary" onClick={() => setLine([])}>
+                      Back to game
+                    </button>
+                  </div>
+                )}
+              </div>
+            )
+          )}
+
+          {!retry && (
+            <div className="engine-lines">
+              {explorer.error && <div className="engine-error">Engine: {explorer.error}</div>}
+              {lines.map((l, i) => (
+                <button
+                  key={i}
+                  title="Play the first move of this line"
+                  onClick={() => play(l.pv[0].slice(0, 2), l.pv[0].slice(2, 4), l.pv[0][4])}
+                >
+                  <strong>{formatEval(l)}</strong> {pvToSan(fen, l.pv.slice(0, 8))}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <ol className="moves">
+            {Array.from({ length: Math.ceil(game.moves.length / 2) }, (_, row) => (
+              <li key={row}>
+                <span className="number">{row + 1}.</span>
+                {[0, 1].map((side) => {
+                  const i = row * 2 + side;
+                  const m = game.moves[i];
+                  if (!m) return <span key={side} />;
+                  const r = report.moves[i];
+                  return (
+                    <button
+                      key={side}
+                      className={`move${basePly === i + 1 ? ' current' : ''}`}
+                      onClick={() => goTo(i + 1)}
+                      title={r ? CLASSIFICATION_LABEL[r.classification] : undefined}
+                    >
+                      {r ? <Badge type={r.classification} /> : <span className="badge" />} {m.san}
+                    </button>
+                  );
+                })}
+              </li>
+            ))}
+          </ol>
+        </div>
+
+        <div className="sidebar-controls">
           <button onClick={() => goTo(0)} title="Start">⏮</button>
           <button onClick={back} title="Back">◀</button>
           <button onClick={forward} title="Forward">▶</button>
           <button onClick={() => goTo(maxPly)} title="End">⏭</button>
           <button onClick={() => setFlip(!flip)} title="Flip board">⇅</button>
         </div>
-      </div>
-
-      <div className="panel">
-        <h1>Game Review</h1>
-        <div className="meta">
-          {h.White} vs {h.Black} · {h.Result} · {h.TimeControl ?? ''}{' '}
-          {review.url && (
-            <a href={review.url} target="_blank" rel="noreferrer">
-              view on chess.com
-            </a>
-          )}
-        </div>
-        {opening.name && <div className="opening">{opening.name}</div>}
-
-        {engineError && (
-          <div className="engine-error" role="alert">
-            Analysis stopped: {engineError} <button onClick={retryAnalysis}>Retry</button>
-          </div>
-        )}
-        {!engineError && progress < 100 && (
-          <div className="progress">
-            Analysing… {progress}% <progress value={progress} max={100} />
-          </div>
-        )}
-        <div className="engine-info">{engineInfo}</div>
-
-        <Summary report={report} complete={progress === 100} />
-
-        <EvalGraph
-          evals={evals}
-          current={basePly}
-          marks={report.keyMoments.map((i) => ({ ply: i + 1, type: report.moves[i]!.classification }))}
-          onSelect={goTo}
-        />
-
-        <div className="actions">
-          <button disabled={previousKey === undefined} onClick={() => goTo(previousKey! + 1)}>‹ Key moment</button>
-          <button disabled={nextKey === undefined} onClick={() => goTo(nextKey! + 1)}>Key moment ›</button>
-          <button disabled={!mistakes.length} onClick={() => startRetry(mistakes[0])}>
-            Retry mistakes ({mistakes.length})
-          </button>
-        </div>
-
-        {retry ? (
-          <div className="move-comment retry">
-            <div>
-              You played <strong>{game.moves[retry.index].san}</strong>.{' '}
-              {!verdict && `Find a better move for ${game.moves[retry.index].color === 'w' ? 'White' : 'Black'}.`}
-              {verdict === 'thinking' && `Checking ${retry.tried!.san}…`}
-              {verdict === 'solved' && `${retry.tried!.san} is ${uci(retry.tried!) === retryBest ? 'the best move!' : 'a good answer.'}`}
-              {verdict === 'wrong' && `${retry.tried!.san} isn't it.`}
-              {retry.revealed && !retry.tried && retryBest && ` Best was ${uciToSan(game.fens[retry.index], retryBest)}.`}
-              {explorer.error && ` Engine: ${explorer.error}`}
-            </div>
-            <div className="actions">
-              {retry.tried && <button onClick={() => setRetry({ index: retry.index })}>Try again</button>}
-              <button onClick={() => setRetry({ index: retry.index, revealed: true })}>Show best</button>
-              <button disabled={nextMistake === undefined} onClick={() => startRetry(nextMistake!)}>Next mistake</button>
-              <button onClick={() => goTo(retry.index + 1)}>Done</button>
-            </div>
-          </div>
-        ) : (
-          lastMove && (
-            <div className={`move-comment ${label ?? ''}`}>
-              {label && <Badge type={label} />} <strong>{lastMove.san}</strong>{' '}
-              {label ? `· ${CLASSIFICATION_LABEL[label]}` : '…'}
-              {showBest && (
-                <span className="best-hint">
-                  {' '}
-                  · best was <strong>{uciToSan(lastMove.before, bestBefore!)}</strong>
-                </span>
-              )}
-              {line.length > 0 && (
-                <div className="variation">
-                  Exploring: {line.map((m) => m.san).join(' ')} <button onClick={() => setLine([])}>Back to game</button>
-                </div>
-              )}
-            </div>
-          )
-        )}
-
-        {!retry && (
-          <div className="engine-lines">
-            {explorer.error && <div className="engine-error">Engine: {explorer.error}</div>}
-            {lines.map((l, i) => (
-              <button
-                key={i}
-                title="Play the first move of this line"
-                onClick={() => play(l.pv[0].slice(0, 2), l.pv[0].slice(2, 4), l.pv[0][4])}
-              >
-                <strong>{formatEval(l)}</strong> {pvToSan(fen, l.pv.slice(0, 8))}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <ol className="moves">
-          {Array.from({ length: Math.ceil(game.moves.length / 2) }, (_, row) => (
-            <li key={row}>
-              {[0, 1].map((side) => {
-                const i = row * 2 + side;
-                const m = game.moves[i];
-                if (!m) return null;
-                // The move being retried is labelled in the list already; that gives nothing away.
-                const r = report.moves[i];
-                return (
-                  <button
-                    key={side}
-                    className={`move ${r?.classification ?? ''}${basePly === i + 1 ? ' current' : ''}`}
-                    onClick={() => goTo(i + 1)}
-                    title={r ? CLASSIFICATION_LABEL[r.classification] : undefined}
-                  >
-                    {r && <Badge type={r.classification} />} {m.san}
-                  </button>
-                );
-              })}
-            </li>
-          ))}
-        </ol>
-      </div>
+      </aside>
     </div>
+  );
+}
+
+/** A player's name and rating above or below the board. */
+function PlayerBar({
+  side,
+  name,
+  rating,
+  score,
+  clock,
+  active,
+}: {
+  side: 'White' | 'Black';
+  name: string;
+  rating?: string | null;
+  score?: string;
+  clock?: string;
+  active: boolean;
+}) {
+  return (
+    <div className="player">
+      <span className={`avatar ${side.toLowerCase()}`}>{name[0]?.toUpperCase()}</span>
+      <strong>{name}</strong>
+      {rating && <span className="rating">({rating})</span>}
+      {score && <span className="score">{score}</span>}
+      {clock && <span className={`clock${active ? ' active' : ''}`}>{clock}</span>}
+    </div>
+  );
+}
+
+/** A magnifying glass over a board square, our own mark for the review header. */
+function LensIcon() {
+  return (
+    <svg className="lens" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" strokeWidth="2.4" />
+      <path d="M15 15 L21 21" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
+      <path d="M7 10 L9.2 12.2 L13.2 7.8" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 

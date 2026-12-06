@@ -44,7 +44,7 @@ async function handle(msg: Message): Promise<void> {
       return;
     }
     case 'REVIEW_PGN':
-      await openReview({ pgn: msg.pgn, username: settings.username || undefined });
+      await openReview({ pgn: msg.pgn, username: settings.username || undefined, url: msg.url });
       return;
   }
 }

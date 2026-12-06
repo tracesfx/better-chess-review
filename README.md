@@ -16,8 +16,8 @@ Then open `chrome://extensions`, enable **Developer mode**, click **Load unpacke
 `dist/` folder. After code changes, run `npm run build` again and click the reload icon on the
 extension card.
 
-Open the extension popup and set your chess.com username. You can also review your latest game
-or a pasted PGN from there.
+Open the extension popup and set your chess.com username. You can also review your latest game,
+browse your past games, or review a pasted PGN from there.
 
 ## How it works
 
@@ -40,6 +40,7 @@ chess.com tab ──(content.ts: "game over")──▶ background.ts ──▶ a
 - **`src/lib/classify.ts`**, **`rating.ts`**: move labels and the "played like" estimate.
 - **`src/review/`**: the review UI (board, eval bar, eval graph, move list, accuracy).
 - **`src/popup/`**: settings plus manual "review latest" and "paste PGN".
+- **`src/games/`**: game history list, fed by `lib/chesscom.ts` and `lib/gameSummary.ts`.
 
 ## Status
 
@@ -51,14 +52,16 @@ Working:
 - Opening names
 - Lichess-style weighted accuracy, per-phase grades and a "played like" rating estimate
 - Key moments and retry mistakes
-- Move pieces on the board to explore other lines; top three engine lines
+- Move pieces on the board (click or drag) to explore other lines; top three engine lines
+- Moves slide on the board, and each player's clock and time spent per move are shown when the PGN has them
 - Review tabs analyse one at a time, finished analyses are saved, and a fast mode in the popup
   trades a little accuracy for speed
-- Our own piece set and badges
+- Our own piece set, badges and icon, in a layout and palette modelled on chess.com's review
+- Game history: browse a player's past games by month, filter them and open any in the review
 
 Later:
 - [ ] Calibrate classifications and "played like" against more real games
-- [ ] Sounds, clock times, extension icons
+- [ ] Sounds
 - [ ] Optional full (about 94 MB) NNUE engine download
 
 Not planned for now: written coach explanations.

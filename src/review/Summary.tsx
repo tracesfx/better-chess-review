@@ -1,5 +1,5 @@
 import { CLASSIFICATION_COLOR, CLASSIFICATION_LABEL, type Classification } from '../lib/analysis';
-import { PHASES } from '../lib/phases';
+import { PHASES, type Phase } from '../lib/phases';
 import { phaseGrade, type Report, type SideReport } from '../lib/report';
 import { Badge } from './Badge';
 
@@ -8,60 +8,64 @@ const ORDER = Object.keys(CLASSIFICATION_LABEL) as Classification[];
 interface Props {
   report: Report;
   complete: boolean;
+  white: string;
+  black: string;
 }
 
-export function Summary({ report, complete }: Props) {
-  const { white, black } = report;
+/** Accuracy, estimated rating, label counts and phase grades for both players. */
+export function Summary({ report, complete, white, black }: Props) {
   return (
-    <details className="summary" open>
-      <summary>Summary</summary>
+    <section className="summary">
+      <div className="duo names">
+        <span>{white}</span>
+        <span>{black}</span>
+      </div>
+      <div className="duo tiles">
+        <span className="caption">Accuracy</span>
+        <Tile side="white" value={report.white.accuracy?.toFixed(1)} />
+        <Tile side="black" value={report.black.accuracy?.toFixed(1)} />
+      </div>
+      <div className="duo tiles" title="An estimate from this game's moves, not chess.com's formula">
+        <span className="caption">Played like</span>
+        <Tile side="white" value={complete ? report.white.playedLike?.toString() : undefined} />
+        <Tile side="black" value={complete ? report.black.playedLike?.toString() : undefined} />
+      </div>
+
       <table>
-        <thead>
-          <tr>
-            <th />
-            <th>White</th>
-            <th />
-            <th>Black</th>
-          </tr>
-        </thead>
         <tbody>
-          <tr className="big">
-            <th>Accuracy</th>
-            <td>{white.accuracy?.toFixed(1) ?? '–'}</td>
-            <td />
-            <td>{black.accuracy?.toFixed(1) ?? '–'}</td>
-          </tr>
-          <tr className="big" title="An estimate from this game's moves, not chess.com's formula">
-            <th>Played like</th>
-            <td>{(complete && white.playedLike) || '–'}</td>
-            <td />
-            <td>{(complete && black.playedLike) || '–'}</td>
-          </tr>
           {ORDER.map((type) => (
             <tr key={type}>
-              <th>{CLASSIFICATION_LABEL[type]}</th>
-              <td style={{ color: CLASSIFICATION_COLOR[type] }}>{white.counts[type] ?? 0}</td>
-              <td>
-                <Badge type={type} />
-              </td>
-              <td style={{ color: CLASSIFICATION_COLOR[type] }}>{black.counts[type] ?? 0}</td>
+              <th>
+                <Badge type={type} /> {CLASSIFICATION_LABEL[type]}
+              </th>
+              <Count side={report.white} type={type} />
+              <Count side={report.black} type={type} />
             </tr>
           ))}
           {PHASES.map((phase) => (
             <tr key={phase} className="phase">
               <th>{phase}</th>
-              <PhaseCell side={white} phase={phase} />
-              <td />
-              <PhaseCell side={black} phase={phase} />
+              <Grade side={report.white} phase={phase} />
+              <Grade side={report.black} phase={phase} />
             </tr>
           ))}
         </tbody>
       </table>
-    </details>
+    </section>
   );
 }
 
-function PhaseCell({ side, phase }: { side: SideReport; phase: (typeof PHASES)[number] }) {
+/** A figure on a white or dark tile, matching the side it belongs to. */
+function Tile({ side, value }: { side: 'white' | 'black'; value?: string }) {
+  return <span className={`tile ${side}`}>{value && value !== '0' ? value : '–'}</span>;
+}
+
+function Count({ side, type }: { side: SideReport; type: Classification }) {
+  const n = side.counts[type] ?? 0;
+  return <td style={n ? { color: CLASSIFICATION_COLOR[type] } : undefined}>{n}</td>;
+}
+
+function Grade({ side, phase }: { side: SideReport; phase: Phase }) {
   const accuracy = side.phases[phase];
   return (
     <td title={accuracy === null ? 'Not reached' : `Accuracy ${accuracy.toFixed(1)}`}>

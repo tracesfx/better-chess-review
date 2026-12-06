@@ -8,6 +8,8 @@ import { terminalEval, type ParsedGame } from './game';
 const GAME_LINES = 2;
 const VIEW_LINES = 3;
 const FAST_NODES = 300_000;
+/** About two seconds of search. Ordinary positions reach the chosen depth long before this. */
+const DEPTH_MODE_NODES = 5_000_000;
 /** Held by the one review tab that is analysing its game. */
 const LOCK = 'better-chess-review:analysis';
 /** Wait this long before searching a viewed position, so stepping through moves costs nothing. */
@@ -15,7 +17,7 @@ const VIEW_DELAY_MS = 300;
 
 async function searchLimit(): Promise<SearchLimit> {
   const { fast, depth } = await getSettings();
-  return fast ? { nodes: FAST_NODES } : { depth };
+  return fast ? { nodes: FAST_NODES } : { depth, nodes: DEPTH_MODE_NODES };
 }
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -68,7 +70,7 @@ export function useAnalysis(game: ParsedGame) {
         try {
           const { multiThreaded } = await current.whenReady();
           setEngineInfo(
-            `Stockfish 19 lite (${multiThreaded ? 'multi' : 'single'}-threaded)${'nodes' in limit ? ', fast mode' : ''}`,
+            `Stockfish 19 lite (${multiThreaded ? 'multi' : 'single'}-threaded)${'depth' in limit ? '' : ', fast mode'}`,
           );
           const all: Results = game.fens.map(() => null);
           for (let i = 0; i < game.fens.length; i++) {

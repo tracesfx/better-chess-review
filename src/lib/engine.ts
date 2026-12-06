@@ -25,8 +25,11 @@ const STARTUP_IDLE_MS = 15_000;
 // Generous: deep searches on the single-threaded build can be quiet for a long while.
 const SEARCH_IDLE_MS = 120_000;
 
-/** When to end a search: at a depth, or after a number of positions. */
-export type SearchLimit = { depth: number } | { nodes: number };
+/**
+ * When to end a search: at a depth, or after a number of positions. A depth search may also carry
+ * a cap on positions, so that a rare very hard position can't take minutes.
+ */
+export type SearchLimit = { depth: number; nodes?: number } | { nodes: number };
 
 /**
  * Threads for the multi-threaded build: half the logical cores, which is the number of physical
@@ -170,7 +173,11 @@ export class Engine {
           };
         },
       );
-      this.send('depth' in limit ? `go depth ${limit.depth}` : `go nodes ${limit.nodes}`);
+      this.send(
+        'depth' in limit
+          ? `go depth ${limit.depth}${limit.nodes ? ` nodes ${limit.nodes}` : ''}`
+          : `go nodes ${limit.nodes}`,
+      );
       const stop = () => this.send('stop');
       signal?.addEventListener('abort', stop, { once: true });
       const bestLine = await done.finally(() => signal?.removeEventListener('abort', stop));
