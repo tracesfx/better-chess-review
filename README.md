@@ -9,7 +9,7 @@ anywhere except requests to chess.com's public API to fetch your game's PGN.
 Better Chess Review is not on the Chrome Web Store yet, so you load it by hand. It takes about
 five minutes and works in Chrome, Edge, Brave and other Chromium browsers.
 
-![The review page](docs/images/review.png)
+![The review page, here for Morphy's Opera Game](docs/images/review.png)
 
 ### 1. Download the extension
 
@@ -50,11 +50,18 @@ Better Chess Review now shows up in the list.
 
 ### 4. Pin it and set your username
 
-Pin the extension so it is always one click away, then open it and type your chess.com username.
+Click the puzzle-piece icon in Chrome's toolbar, then the pin next to Better Chess Review.
 
-![Pinning the extension](docs/images/step-pin.svg)
+![The extensions menu with the pin button](docs/images/pin-1-menu.png)
 
-<img src="docs/images/popup.png" alt="The extension popup" width="300">
+The pin turns blue and the extension's icon now stays next to the address bar. (Recent versions of
+Chrome may have pinned it for you already.)
+
+![Better Chess Review pinned to the toolbar](docs/images/pin-2-pinned.png)
+
+Click the icon, then type your chess.com username.
+
+<img src="docs/images/popup.png" alt="The extension popup" width="420">
 
 - **Open a review automatically when a game ends**: leave this on and play as usual. When your
   game finishes, a review tab opens by itself.
@@ -67,7 +74,7 @@ Pin the extension so it is always one click away, then open it and type your che
 Click **Browse my games** in the popup to see your games by month, filter them by time control or
 result, and open any of them in the review.
 
-![Game history](docs/images/games.png)
+![Game history, here for a public chess.com account](docs/images/games.png)
 
 ### Updating
 
